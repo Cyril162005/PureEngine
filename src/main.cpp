@@ -179,6 +179,7 @@
 #include "tilemap.h"    // Integration sprint: arena collision geometry + tile entities
 #include "tilemap_gen.h"  // Step 352: the noise->tilemap generator (the one console consumer)
 #include "scene.h"      // Integration sprint: SceneManager owns the arena entity lists
+#include "scene_mesh_attach.h"  // Step 362: shared mesh attachment helper
 #include "events.h"     // Integration sprint: collision/scene-change bus
 #include "console.h"    // Integration sprint: runtime debug console (typed, drawn)
 #include "gamepad.h"    // Integration sprint: stick movement + button edges
@@ -1334,6 +1335,30 @@ if (clip != animations.end()) {
         return std::string("texid: entity " + std::to_string(idx) +
                            " -> texture " + std::to_string(id));
     });
+    // --- Step 362: meshassign <index> <filename> — assign an imported mesh to an entity ---
+    // Loads the OBJ from assets/, registers it at the next scene-owned id (64+),
+    // sets the entity's meshRef/meshId, and stages the meshFiles table.
+    // The attach is atomic: staging (file I/O + validation) happens first,
+    // then the renderer and scene state are committed via noexcept moves.
+    // If the file is missing/invalid or index is OOB, nothing changes.
+    pe::registerCommand(console, "meshassign", [&](const std::vector<std::string>& args) {
+        if (!activeScene) return std::string("meshassign: no active scene");
+        if (args.size() != 2) return std::string("usage: meshassign <index> <filename>");
+        int idx = 0;
+        try { idx = std::stoi(args[0]); } catch (...) {
+            return std::string("meshassign: invalid index");
+        }
+        if (idx < 0 || idx >= static_cast<int>(activeScene->entities.size())) {
+            return std::string("meshassign: index out of range (0.."
+                               + std::to_string(activeScene->entities.size() - 1) + ")");
+        }
+        const std::string& filename = args[1];
+        if (!pe::attachSceneMeshesForMeshAssign(renderer, *activeScene, idx, filename)) {
+            return std::string("meshassign: failed to assign '" + filename + "'");
+        }
+        return std::string("meshassign: entity " + std::to_string(idx)
+                           + " -> meshRef " + std::to_string(activeScene->entities[idx].meshRef));
+    });
     // --- Step 130: pick console command (live consumer for Steps 127-129) ---
     // Reads the current mouse snapshot, converts pixels -> world via the
     // Step 128 wrapper (pickEntityAtScreen composes screenToWorld +
@@ -1462,14 +1487,19 @@ if (clip != animations.end()) {
     pe::registerCommand(console, "scene_reload", [&](const std::vector<std::string>&) {
         pe::Scene loaded;
         if (!pe::loadSceneFromFile("savedata/scene_dump.txt", loaded)) return std::string("scene_reload failed: file not found or malformed");
-        activeScene->entities = loaded.entities;
-        activeScene->tilemap = loaded.tilemap;
-        activeScene->tilemapFile = loaded.tilemapFile;
-        activeScene->name = loaded.name;
+        // Step 362: atomic attach of mesh references via staged commit
+        if (!pe::attachSceneMeshesForReload(renderer, loaded)) {
+            return std::string("scene_reload failed: mesh attachment failed");
+        }
+        activeScene->entities = std::move(loaded.entities);
+        activeScene->tilemap = std::move(loaded.tilemap);
+        activeScene->tilemapFile = std::move(loaded.tilemapFile);
+        activeScene->meshFiles = std::move(loaded.meshFiles);
+        activeScene->name = std::move(loaded.name);
         colliding = pe::flagsForCount(activeScene->entities.size());
         cachedTileEntities = pe::tilemapToEntities(activeScene->tilemap, 0, 3);
         cachedTileClear.assign(cachedTileEntities.size(), 0);
-        return std::string("Scene reloaded: " + std::to_string(loaded.entities.size()) + " entities");
+        return std::string("Scene reloaded: " + std::to_string(activeScene->entities.size()) + " entities");
     });
     // --- Step 133: textures console proof (Step 94 unload consumer) ---
     // One round-trip: report count -> register a NON-CORE texture

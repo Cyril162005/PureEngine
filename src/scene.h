@@ -49,6 +49,16 @@ struct Scene {
     Tilemap tilemap;  // width == 0 means "no tilemap"
     std::string tilemapFile; // optional source file for serialization (basename)
 
+    // Step 362: scene mesh file table (optional mesh references for imported meshes)
+    // Each entry is a bare filename under assets/. The 1-based index in this vector
+    // is the meshRef value stored on entities. The runtime meshId = kSceneMeshRefBase + index.
+    std::vector<std::string> meshFiles;
+
+    // Step 362: the reserved scene mesh ID range base (64).
+    // Scene-owned mesh IDs are [kSceneMeshRefBase, kSceneMeshRefBase + meshFiles.size()).
+    // This base is chosen to not conflict with built-in (1,2) or main.cpp session ids (3,5,13).
+    static constexpr int kSceneMeshRefBase = 64;
+
     // Step 227: the DEFERRED SPAWN QUEUE (closes the documented hazard
     // from the Step 223 verify-only pass). queueSpawn appends HERE
     // instead of the live entity vector - safe to call from ANYWHERE,

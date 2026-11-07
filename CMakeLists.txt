@@ -227,6 +227,12 @@ add_custom_command(TARGET hostile_data_test POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets/prefabs"
         "$<TARGET_FILE_DIR:hostile_data_test>/assets/prefabs"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/assets/mesh_tetrahedron.obj"
+        "$<TARGET_FILE_DIR:hostile_data_test>/assets/mesh_tetrahedron.obj"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/assets/mesh_wedge.obj"
+        "$<TARGET_FILE_DIR:hostile_data_test>/assets/mesh_wedge.obj"
 )
 
 # Resources session: dedicated headless resources contract test target.
@@ -251,8 +257,18 @@ add_executable(LevelPipelineConsumer
     consumers/level_pipeline/consumer.cpp
     src/scene_persist.cpp
     src/prefab_persist.cpp
+    src/mesh3d_obj.cpp
 )
 target_include_directories(LevelPipelineConsumer PRIVATE "${glfw_SOURCE_DIR}/include")
+add_custom_command(TARGET LevelPipelineConsumer POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:LevelPipelineConsumer>/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/assets/mesh_tetrahedron.obj"
+        "$<TARGET_FILE_DIR:LevelPipelineConsumer>/assets/mesh_tetrahedron.obj"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/assets/mesh_wedge.obj"
+        "$<TARGET_FILE_DIR:LevelPipelineConsumer>/assets/mesh_wedge.obj"
+)
 add_test(NAME LevelPipelineConsumer COMMAND LevelPipelineConsumer
          WORKING_DIRECTORY "$<TARGET_FILE_DIR:LevelPipelineConsumer>")
 set_tests_properties(LevelPipelineConsumer PROPERTIES TIMEOUT 60)
@@ -266,6 +282,7 @@ add_executable(PureEditor0
     tools/editor0/main.cpp
     src/scene_persist.cpp
     src/prefab_persist.cpp
+    src/mesh3d_obj.cpp
     src/stb_impl.cpp
     "${glfw_SOURCE_DIR}/deps/glad_gl.c"
 )
@@ -278,6 +295,13 @@ add_test(NAME PureEditor0 COMMAND PureEditor0 --selftest
 set_tests_properties(PureEditor0 PROPERTIES TIMEOUT 60)
 add_custom_command(TARGET PureEditor0 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/consumers/level_pipeline" "$<TARGET_FILE_DIR:PureEditor0>/consumers/level_pipeline"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:PureEditor0>/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/assets/mesh_tetrahedron.obj"
+        "$<TARGET_FILE_DIR:PureEditor0>/assets/mesh_tetrahedron.obj"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/assets/mesh_wedge.obj"
+        "$<TARGET_FILE_DIR:PureEditor0>/assets/mesh_wedge.obj"
 )
 
 # Step 281: permanent header-hygiene check (the (g) capability). THE

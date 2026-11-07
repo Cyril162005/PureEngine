@@ -8,6 +8,7 @@
  * checkPersistenceFormatPins + the Step 111/113/282 records.
  */
 #include "scene_persist.h"
+#include "mesh3d_obj.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -163,6 +164,10 @@ bool saveSceneToFile(const Scene& s, const std::string& fileName) {
     } else if (s.tilemap.width > 0) {
         // Fallback: if tilemap exists but no file name, omit (strict fallback would lose tilemap, but keep file valid)
     }
+    // Step 362: write meshfile table (one line per mesh reference)
+    for (const std::string& mf : s.meshFiles) {
+        out << "meshfile=" << mf << "\n";
+    }
     out << std::fixed << std::setprecision(4);
     for (const Entity& e : s.entities) {
         if (!e.alive) continue;  // Step 113: dead entities don't exist in saved state
@@ -178,7 +183,8 @@ bool saveSceneToFile(const Scene& s, const std::string& fileName) {
             << e.cols << "," << e.rows << ","
             << e.health << "," << e.timer << ","
             << sceneQuote(e.tag) << "," << e.parentIndex << ","
-            << e.animationSpeed << "," << sceneQuote(e.currentClipName) << "\n";
+            << e.animationSpeed << "," << sceneQuote(e.currentClipName) << ","
+            << e.meshRef << "\n";
     }
     out.close();
     if (!out) { std::remove(tmpPath.c_str()); return false; }
@@ -262,6 +268,19 @@ bool loadSceneFromFile(const std::string& fileName, Scene& out) {
             if (v.empty()) return false;
             tmp.tilemapFile = v;
             haveTilemap = true;
+        } else if (t.rfind("meshfile=", 0) == 0) {
+            // Step 362: meshfile table - bare filename under assets/
+            std::string v = sceneTrim(t.substr(9));
+            if (v.empty()) return false;
+            // Path validation: reject absolute paths, traversal, and invalid chars
+            for (char c : v) {
+                if (c == '/' || c == '\\' || c == ':' || c == ',' ||
+                    (c >= 0 && c < 32) || c == 127) {
+                    return false;
+                }
+            }
+            if (v == "." || v == "..") return false;
+            tmp.meshFiles.push_back(v);
         } else if (t.rfind("entity=", 0) == 0) {
             if (!haveScene) return false;
             std::string v = sceneTrim(t.substr(7));
@@ -307,8 +326,10 @@ bool loadSceneFromFile(const std::string& fileName, Scene& out) {
                 e.animationSpeed = 1.0f;
                 e.currentClipName.clear();
                 tmp.entities.push_back(e);
-            } else if (parts.size() == 34) {
-                // Full v2 line: 14 legacy fields + 20 extended fields.
+            } else if (parts.size() == 34 || parts.size() == 35) {
+                // Full v2 line: 14 legacy fields + 20 extended fields (+ optional meshRef).
+                // 34 fields = legacy v2 (meshRef defaults to 0).
+                // 35 fields = with meshRef (the 35th field).
                 float px, py, pz, rotAngle, rot, sx, sy, sz, hx, hy, hz;
                 int texId, depth, roleId;
                 float moveSpeed, vx, vy, vz, grav;
@@ -373,6 +394,12 @@ bool loadSceneFromFile(const std::string& fileName, Scene& out) {
                 e.parentIndex = parentIndex;
                 e.animationSpeed = animSpeed;
                 e.currentClipName = clipStr;
+                // Step 362: optional meshRef (35th field)
+                if (parts.size() == 35) {
+                    int meshRef = 0;
+                    if (!sceneParseInt(parts[34], meshRef)) return false;
+                    e.meshRef = meshRef;
+                }
                 tmp.entities.push_back(e);
             } else {
                 return false;  // neither v1 (14) nor v2 (34) shape -> strict fail
@@ -392,6 +419,30 @@ bool loadSceneFromFile(const std::string& fileName, Scene& out) {
         if (tm.width <= 0 || tm.tiles.empty()) return false;
         tmp.tilemap = tm;
     }
+
+    // Step 362: validate and resolve mesh references
+    for (std::size_t i = 0; i < tmp.entities.size(); ++i) {
+        Entity& e = tmp.entities[i];
+        if (e.meshRef > 0) {
+            if (static_cast<std::size_t>(e.meshRef) > tmp.meshFiles.size()) {
+                std::cerr << "loadSceneFromFile: entity " << i
+                          << " meshRef " << e.meshRef
+                          << " out of range (meshFiles has " << tmp.meshFiles.size() << " entries)\n";
+                return false;
+            }
+            const std::string& meshFile = tmp.meshFiles[e.meshRef - 1];
+            // Validate that the mesh file can be loaded
+            std::vector<float> dummy;
+            if (!pe::loadMeshFromObj(meshFile, dummy)) {
+                std::cerr << "loadSceneFromFile: meshfile '" << meshFile
+                          << "' referenced by entity " << i << " could not be loaded\n";
+                return false;
+            }
+            // Resolve meshId from meshRef
+            e.meshId = Scene::kSceneMeshRefBase + e.meshRef - 1;
+        }
+    }
+
     out = tmp;
     return true;
 }

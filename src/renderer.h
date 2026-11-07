@@ -748,14 +748,53 @@ public:
     // registerMesh (loadMeshFromObj -> register) and
     // clearRegisteredMeshes (the optional non-core clear - the
     // registered slots only; the hardcoded 1/2 are untouchable).
-    std::unordered_map<int, std::vector<float>> meshRegistry_;
+    using MeshRegistry = std::unordered_map<int, std::vector<float>>;
+    MeshRegistry meshRegistry_;
+
+    // Step 362: scene-owned mesh id reservation
+    int sceneMeshIdBase_ = 0;
+    int sceneMeshIdCount_ = 0;
+
     void registerMesh(int meshId, std::vector<float> vertices) {
+        // Step 362: refuse scene-owned ids before any insertion/allocation
+        if (isSceneMeshId(meshId)) {
+            std::cerr << "[renderer] registerMesh refused: meshId " << meshId
+                      << " is scene-owned (range [" << sceneMeshIdBase_
+                      << "," << sceneMeshIdBase_ + sceneMeshIdCount_ << "))\n";
+            return;
+        }
         meshRegistry_[meshId] = std::move(vertices);
     }
     std::size_t clearRegisteredMeshes() {
         const std::size_t n = meshRegistry_.size();
         meshRegistry_.clear();
+        // Step 362: also reset the scene-owned range
+        sceneMeshIdBase_ = 0;
+        sceneMeshIdCount_ = 0;
         return n;
+    }
+
+    // Step 362: scene-owned mesh id API (additive, guard only)
+    bool isSceneMeshId(int id) const {
+        return sceneMeshIdCount_ > 0 && id >= sceneMeshIdBase_ && id < sceneMeshIdBase_ + sceneMeshIdCount_;
+    }
+    bool hasRegisteredMesh(int id) const {
+        const auto it = meshRegistry_.find(id);
+        return it != meshRegistry_.end() && !it->second.empty();
+    }
+    MeshRegistry snapshotMeshRegistry() const { return meshRegistry_; }
+    void sceneMeshIdRange(int& outBase, int& outCount) const {
+        outBase = sceneMeshIdBase_;
+        outCount = sceneMeshIdCount_;
+    }
+
+    // Step 362: the ONLY way to change the scene-owned range and commit staged meshes
+    void attachSceneMeshes(MeshRegistry&& candidate, int base, int count) noexcept {
+        static_assert(noexcept(std::declval<MeshRegistry&>().swap(std::declval<MeshRegistry&>())),
+                      "MeshRegistry swap must be noexcept for atomic commit");
+        meshRegistry_.swap(candidate);
+        sceneMeshIdBase_ = base;
+        sceneMeshIdCount_ = count;
     }
 
     // Step 249: clearDepth forwarded (the Step 201 opt-in - default

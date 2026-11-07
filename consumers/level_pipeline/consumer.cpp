@@ -813,6 +813,15 @@ static void checkAdversarialPersistence() {
         const bool ok = pe::loadSceneFromFile(kAdvScene, t);
         check(!ok, "adversarial: a missing referenced tilemap file rejects the load (saves reference tilemaps, not prefabs)");
     }
+    // 10. Step 362: a missing referenced mesh file rejects the load (saves mesh references, not mesh data)
+    {
+        { std::ofstream f(kAdvScene, std::ios::binary | std::ios::trunc);
+          f << "# scene v2\nscene=adv\nmeshfile=no_such_mesh_zz.obj\n"
+               "entity=0,0,0,0,0,1,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,\"\",-1,1,\"\",1\n"; }
+        pe::Scene t;
+        const bool ok = pe::loadSceneFromFile(kAdvScene, t);
+        check(!ok, "adversarial: a missing referenced mesh file rejects the load (saves mesh references, not mesh data)");
+    }
     std::remove(kAdvScene);
     std::remove(kAdvMgr);
     std::remove("assets/rt_adv_manager.txt");

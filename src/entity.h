@@ -117,6 +117,14 @@ struct Entity {
     // any game this step). Does not alter position/scale/physics
     // defaults; no materials system, no glTF.
     int meshId = 0;
+
+    // Step 362: OPTIONAL scene mesh reference (the ONLY serialization path for imported meshes)
+    // 0 = no scene mesh reference (legacy/unreferenced entity, meshId is local-only).
+    // >0 = 1-based index into the scene's meshFiles table.
+    // The runtime meshId = kSceneMeshRefBase (64) + meshRef - 1.
+    // This field IS serialized; meshId is NOT.
+    int meshRef = 0;
+
     // --- Step 65: hierarchy link (inert by default) — Step 83 freeze ---
     // Contract: attachment only (translation); parent indices invalid after
     // erase/reorder — re-establish after any structural change (same
