@@ -183,8 +183,11 @@ bool saveSceneToFile(const Scene& s, const std::string& fileName) {
             << e.cols << "," << e.rows << ","
             << e.health << "," << e.timer << ","
             << sceneQuote(e.tag) << "," << e.parentIndex << ","
-            << e.animationSpeed << "," << sceneQuote(e.currentClipName) << ","
-            << e.meshRef << "\n";
+            << e.animationSpeed << "," << sceneQuote(e.currentClipName);
+        if (e.meshRef != 0) {
+            out << "," << e.meshRef;
+        }
+        out << "\n";
     }
     out.close();
     if (!out) { std::remove(tmpPath.c_str()); return false; }

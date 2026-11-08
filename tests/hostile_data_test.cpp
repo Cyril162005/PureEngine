@@ -4183,6 +4183,43 @@ static bool checkSceneVersionUnknown() {
 // (checkSpawnAfterKill :5449-5457), the unknown-VERSION reject
 // (checkSceneVersionUnknown), the malformed-VALUE refuse
 // (checkSceneSerialization :4034-4045).
+// Step 362 P2 baseline: the pre-362 writer output (34 fields / 33 commas).
+// Baseline commit: 23cd07aa6e68fec56c687d94b87cbd6e4865934d
+// Canonical scene: "p2_baseline" (2 alive entities with NON-DEFAULT values,
+//   1 dead entity dropped; entity[0].meshId=7 proves meshId is not serialized).
+// Generation method: git archive 23cd07a; the pre-362 saveSceneToFile compiled
+//   from the archived sources and run on the canonical scene. The bytes were
+//   NOT hand-computed and NOT derived from the current writer.
+// SHA-256: 8412053cbc2440c3bc01559c63ca36780e3170942589891d3026f74974f57bf3
+// Byte count: 474
+static const unsigned char kP2Baseline[] = {
+    0x23,0x20,0x73,0x63,0x65,0x6E,0x65,0x20,0x76,0x32,0x0A,0x73,0x63,0x65,0x6E,0x65,0x3D,0x70,0x32,0x5F,
+    0x62,0x61,0x73,0x65,0x6C,0x69,0x6E,0x65,0x0A,0x65,0x6E,0x74,0x69,0x74,0x79,0x3D,0x31,0x2E,0x30,0x30,
+    0x30,0x30,0x2C,0x32,0x2E,0x30,0x30,0x30,0x30,0x2C,0x33,0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,0x2E,0x30,
+    0x30,0x30,0x30,0x2C,0x30,0x2E,0x31,0x30,0x30,0x30,0x2C,0x31,0x2E,0x35,0x30,0x30,0x30,0x2C,0x32,0x2E,
+    0x30,0x30,0x30,0x30,0x2C,0x31,0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,0x2E,0x34,0x30,0x30,0x30,0x2C,0x30,
+    0x2E,0x36,0x30,0x30,0x30,0x2C,0x30,0x2E,0x30,0x30,0x30,0x30,0x2C,0x32,0x2C,0x33,0x2C,0x32,0x2C,0x32,
+    0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,0x2E,0x35,0x30,0x30,0x30,0x2C,0x2D,0x30,0x2E,0x33,0x30,0x30,0x30,
+    0x2C,0x30,0x2E,0x31,0x30,0x30,0x30,0x2C,0x30,0x2E,0x35,0x30,0x30,0x30,0x2C,0x30,0x2C,0x30,0x2E,0x31,
+    0x35,0x30,0x30,0x2C,0x38,0x2E,0x30,0x30,0x30,0x30,0x2C,0x32,0x30,0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,
+    0x2E,0x38,0x30,0x30,0x30,0x2C,0x30,0x2E,0x33,0x30,0x30,0x30,0x2C,0x30,0x2E,0x39,0x30,0x30,0x30,0x2C,
+    0x34,0x2C,0x32,0x2C,0x37,0x35,0x2E,0x30,0x30,0x30,0x30,0x2C,0x31,0x2E,0x35,0x30,0x30,0x30,0x2C,0x22,
+    0x68,0x6F,0x73,0x74,0x69,0x6C,0x65,0x2C,0x20,0x66,0x61,0x73,0x74,0x22,0x2C,0x31,0x2C,0x32,0x2E,0x30,
+    0x30,0x30,0x30,0x2C,0x22,0x77,0x61,0x6C,0x6B,0x5C,0x22,0x6C,0x65,0x66,0x74,0x22,0x0A,0x65,0x6E,0x74,
+    0x69,0x74,0x79,0x3D,0x2D,0x33,0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,0x2E,0x35,0x30,0x30,0x30,0x2C,0x32,
+    0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,0x2E,0x30,0x30,0x30,0x30,0x2C,0x2D,0x30,0x2E,0x32,0x30,0x30,0x30,
+    0x2C,0x30,0x2E,0x38,0x30,0x30,0x30,0x2C,0x30,0x2E,0x38,0x30,0x30,0x30,0x2C,0x30,0x2E,0x38,0x30,0x30,
+    0x30,0x2C,0x30,0x2E,0x33,0x30,0x30,0x30,0x2C,0x30,0x2E,0x33,0x30,0x30,0x30,0x2C,0x30,0x2E,0x30,0x30,
+    0x30,0x30,0x2C,0x31,0x2C,0x31,0x2C,0x31,0x2C,0x31,0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,0x2E,0x30,0x30,
+    0x30,0x30,0x2C,0x30,0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,0x2E,0x30,0x30,0x30,0x30,0x2C,0x31,0x2E,0x30,
+    0x30,0x30,0x30,0x2C,0x31,0x2C,0x30,0x2E,0x31,0x30,0x30,0x30,0x2C,0x31,0x32,0x2E,0x30,0x30,0x30,0x30,
+    0x2C,0x32,0x35,0x2E,0x30,0x30,0x30,0x30,0x2C,0x30,0x2E,0x32,0x30,0x30,0x30,0x2C,0x30,0x2E,0x39,0x30,
+    0x30,0x30,0x2C,0x30,0x2E,0x34,0x30,0x30,0x30,0x2C,0x31,0x2C,0x31,0x2C,0x32,0x30,0x30,0x2E,0x30,0x30,
+    0x30,0x30,0x2C,0x31,0x30,0x2E,0x30,0x30,0x30,0x30,0x2C,0x22,0x73,0x63,0x65,0x6E,0x65,0x72,0x79,0x22,
+    0x2C,0x2D,0x31,0x2C,0x31,0x2E,0x30,0x30,0x30,0x30,0x2C,0x22,0x22,0x0A,
+};
+static const unsigned long kP2BaselineSize = 474;
+
 static bool checkPersistenceFormatPins() {
     bool ok = true;
     std::filesystem::create_directories("savedata");
@@ -4237,8 +4274,8 @@ static bool checkPersistenceFormatPins() {
         }
     }
     rmAll();
-    // PIN B: meshId is NOT serialized (35 fields -> 34 commas, no meshId token,
-    // the reload keeps the default 0; meshRef defaults to 0).
+    // PIN B: meshId is NOT serialized (34 fields -> 33 commas, no meshId token,
+    // the reload keeps the default 0). RESTORED to the pre-362 33-comma assert.
     {
         pe::Scene s; s.name = "pins_b";
         pe::Entity e(pe::Vec3(1.0f, 1.0f, 0.0f), 0.0f,
@@ -4252,13 +4289,125 @@ static bool checkPersistenceFormatPins() {
         if (!firstEntityLine(raw, entLine)) { std::cerr << "pins: B no entity line\n"; return false; }
         int commas = 0;
         for (char ch : entLine) { if (ch == ',') ++commas; }
-        if (commas != 34) { std::cerr << "pins: B the entity line is not the 35-field v2 shape\n"; ok = false; }
+        if (commas != 33) { std::cerr << "pins: B the entity line is not the 34-field v2 shape\n"; ok = false; }
         pe::Scene out;
         if (!pe::loadSceneFromFile(path, out) || out.entities.size() != 1) {
             std::cerr << "pins: B load failed\n"; ok = false;
         } else if (out.entities[0].meshId != 0) {
             std::cerr << "pins: B meshId must NOT round-trip (the documented contract)\n"; ok = false;
         }
+    }
+    rmAll();
+    // PIN B2: a referenced entity (meshRef != 0) writes the 35th field.
+    // Named failure: "pins: B2 the referenced entity line is not the 35-field shape".
+    // meshRef = 1 AND meshFiles = {"mesh_tetrahedron.obj"} (the OBJ is copied by CMake).
+    {
+        pe::Scene s; s.name = "pins_b2";
+        pe::Entity e(pe::Vec3(1.0f, 1.0f, 0.0f), 0.0f,
+                     pe::Vec3(1.0f, 1.0f, 1.0f), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+        e.meshRef = 1;
+        s.entities = {e};
+        s.meshFiles = {"mesh_tetrahedron.obj"};
+        if (!pe::saveSceneToFile(s, path)) { std::cerr << "pins: B2 save failed\n"; return false; }
+        std::string raw;
+        if (!readRaw(raw)) { std::cerr << "pins: B2 raw read failed\n"; return false; }
+        std::string entLine;
+        if (!firstEntityLine(raw, entLine)) { std::cerr << "pins: B2 no entity line\n"; return false; }
+        int commas = 0;
+        for (char ch : entLine) { if (ch == ',') ++commas; }
+        if (commas != 34) { std::cerr << "pins: B2 the referenced entity line is not the 35-field shape\n"; ok = false; }
+    }
+    rmAll();
+    // PIN B3: the 35-field loader parses meshRef correctly.
+    {
+        pe::Scene s; s.name = "pins_b3";
+        pe::Entity e(pe::Vec3(2.0f, 3.0f, 0.0f), 0.0f,
+                     pe::Vec3(1.0f, 1.0f, 1.0f), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+        e.meshRef = 1;
+        s.entities = {e};
+        s.meshFiles = {"mesh_tetrahedron.obj"};
+        if (!pe::saveSceneToFile(s, path)) { std::cerr << "pins: B3 save failed\n"; return false; }
+        pe::Scene out;
+        if (!pe::loadSceneFromFile(path, out) || out.entities.size() != 1) {
+            std::cerr << "pins: B3 load failed\n"; ok = false;
+        } else if (out.entities[0].meshRef != 1) {
+            std::cerr << "pins: B3 meshRef must round-trip (got " << out.entities[0].meshRef << ")\n"; ok = false;
+        } else if (out.entities[0].meshId != 64) {
+            std::cerr << "pins: B3 meshId must resolve to 64 (got " << out.entities[0].meshId << ")\n"; ok = false;
+        }
+    }
+    rmAll();
+    // P2: a scene with no mesh reference saves byte-identical to the pre-362 format.
+    // The baseline bytes were generated from the PRE-362 writer (commit 23cd07a)
+    // compiled from the git archive (not hand-computed, not derived from the current writer).
+    // Canonical scene: "p2_baseline" (the values are documented in the test suite).
+    {
+        // Write the baseline bytes to a temp file
+        std::ofstream bf(path, std::ios::binary);
+        if (!bf) { std::cerr << "P2: fixture write failed\n"; return false; }
+        for (unsigned long i = 0; i < kP2BaselineSize; ++i) bf << kP2Baseline[i];
+        bf.close();
+
+        // Load the baseline (34-field rows, legacy format, meshRef defaults to 0)
+        pe::Scene loaded;
+        if (!pe::loadSceneFromFile(path, loaded)) {
+            std::cerr << "P2: the baseline fixture must load\n"; ok = false;
+        } else {
+            // Verify the loaded values match the canonical scene
+            if (loaded.entities.size() != 2) {
+                std::cerr << "P2: expected 2 entities, got " << loaded.entities.size() << "\n"; ok = false;
+            } else if (loaded.entities[0].meshRef != 0 || loaded.entities[1].meshRef != 0) {
+                std::cerr << "P2: meshRef must default to 0 for the legacy rows\n"; ok = false;
+            }
+            // Save with the CURRENT writer and compare byte-for-byte
+            if (!pe::saveSceneToFile(loaded, path)) {
+                std::cerr << "P2: save failed\n"; ok = false;
+            } else {
+                std::string saved;
+                if (!readRaw(saved)) {
+                    std::cerr << "P2: re-read failed\n"; ok = false;
+                } else {
+                    // Compare the saved bytes against the embedded baseline
+                    if (saved.size() != kP2BaselineSize) {
+                        std::cerr << "P2: byte-identity FAILED: size " << saved.size()
+                                  << " != " << kP2BaselineSize << "\n"; ok = false;
+                    } else {
+                        for (unsigned long i = 0; i < kP2BaselineSize; ++i) {
+                            if (static_cast<unsigned char>(saved[i]) != kP2Baseline[i]) {
+                                std::cerr << "P2: byte-identity FAILED at offset " << i
+                                          << ": got 0x" << std::hex << (int)(unsigned char)saved[i]
+                                          << " expected 0x" << (int)kP2Baseline[i] << std::dec << "\n";
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!ok) { std::cerr << "P2: the pre-362 byte identity is broken\n"; }
+    }
+    rmAll();
+    // Malformed atomicity: a 36-field entity row rejects the load with `out` unchanged.
+    {
+        pe::Scene populated;
+        populated.name = "atomic_test";
+        pe::Entity e(pe::Vec3(5.0f, 5.0f, 5.0f), 0.0f,
+                     pe::Vec3(1.0f, 1.0f, 1.0f), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+        e.alive = true;
+        populated.entities = {e};
+        // Write a 36-field row (too many fields)
+        std::ofstream f(path, std::ios::binary);
+        f << "# scene v2\nscene=malformed\n";
+        f << "entity=0,0,0,0,0,1,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,\"\" ,-1,1,\"\",0,EXTRA\n";
+        f.close();
+        pe::Scene out;
+        out.name = "keep";
+        out.entities = {e};
+        const bool loaded = pe::loadSceneFromFile(path, out);
+        if (loaded) { std::cerr << "malformed: a 36-field row must reject\n"; ok = false; }
+        if (out.name != "keep") { std::cerr << "malformed: out.name must be unchanged\n"; ok = false; }
+        if (out.entities.size() != 1) { std::cerr << "malformed: out.entities must be unchanged\n"; ok = false; }
     }
     rmAll();
     // PIN C: dead entities are dropped at the FILE level.
