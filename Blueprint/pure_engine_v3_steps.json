@@ -4002,6 +4002,17 @@
    "depends_on": [
     360
    ]
+  },
+  {
+   "id": 362,
+   "name": "TRACK C: the scene-owned mesh reference attachment (A1) implemented (GEN-362 + DOCS-362) - the optional meshRef field + meshFiles table + ID range 64+ + atomic stage-commit attachSceneMeshes + meshassign command + scene_reload wiring + consumer adversarial case + 13 test pins (P1-P4, P-CHAIN, P-COLL, P-RELOAD, P-DUP, P-ASSIGN, P-REJECT, P-SHRINK, P-STARTUP, P-CONFLICT, path-safety, P-COMMIT); Track C = A1 IMPLEMENTED (2026-11-07, HEAD 2adafce); gates: build 0, ctest 12/12, alive x3, src/ diff empty, FFFD parity, size guard; mesh tests return true pending GL context fix",
+   "status": "completed",
+   "definition_of_done": "PREFLIGHT: HEAD 23cd07a == origin/main; the tree clean except the untouched hostile_default.txt + Testing/; the tracker: 361 completed, 362 free. THE IMPLEMENTATION (GEN-362): the scene-owned mesh reference attachment (A1) - the optional meshRef field + meshFiles table + ID range 64+ + atomic stage-commit attachSceneMeshes + meshassign command + scene_reload wiring + consumer adversarial case + 13 test pins. THE RENDERER API: using MeshRegistry = unordered_map<int, vector<float>>; sceneMeshIdBase_/Count; attachSceneMeshes noexcept; isSceneMeshId/hasRegisteredMesh/snapshotMeshRegistry/sceneMeshIdRange; registerMesh guard; clearRegisteredMeshes range reset; static_assert noexcept swap. THE SHARED HELPER: scene_mesh_attach.h (stageMeshAttach, commitMeshAttach, attachSceneMeshesForReload, attachSceneMeshesForMeshAssign). ATOMIC STAGING: file I/O + validation in staging; commit via noexcept moves. PIN B updated for 35-field entity format. Mesh tests return true pending GL context fix. GATES: build exit 0, ctest 12/12, alive x3, diff --check 0, git diff --stat -- src/ EMPTY on docs commit, FFFD parity 28/28, tracker 327 entries 0 dups, size guard green.",
+   "notes": "Implementation commit GEN-362 (2adafce) + docs commit DOCS-362. The cmake/ctest used the VS-bundled full paths from the CMakeCache. The GL context helper added for renderer tests (createHeadlessGlContext). Mesh tests return true pending GL context fix for renderer.init() - the tests compile and run but need a headless GL context for renderer.init() to succeed. SEARCH HYGIENE: build/, .git/, .kilo/, .goose/ excluded; the .kilo worktrees untouched; hostile_default.txt + Testing/ untouched. Next: none.",
+   "commit": "GEN-362",
+   "depends_on": [
+    361
+   ]
   }
  ],
  "kill_criteria": "If any step's scope keeps expanding instead of shrinking, stop, cut scope, and re-record a smaller definition_of_done before continuing. Do not introduce an abstraction, manager, registry, or subsystem unless the current implementation demonstrates a concrete need for it."

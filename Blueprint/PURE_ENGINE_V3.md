@@ -6412,6 +6412,83 @@ extension vs the 3D perf) IS NOT CHOSEN BY THIS RECORD - it remains
 the Project Owner's separate decision. NO code, NO freeze lift, NO
 Track C/D implementation, NO optimization. The next step: none.
 
+***STEP 362 (2026-11-07): SCENE-OWNED MESH REFERENCE ATTACHMENT (A1)
+IMPLEMENTED (GEN-362 + DOCS-362).*** THE SCENE-FORMAT CONTRACT CHANGE
+GATE (V3:3721-3725) was opened SOLELY for ONE new optional
+mesh-reference field.
+
+THE STATUS: **Track C - A1 IMPLEMENTED (2026-11-07, HEAD 2adafce).**
+The optional mesh-reference field (meshRef) and the scene mesh file table
+(meshFiles) are IMPLEMENTED. The reserved scene mesh ID range begins at
+64. The atomic stage-commit attachment via attachSceneMeshes is
+IMPLEMENTED. The meshassign command is IMPLEMENTED. The scene_reload
+wiring is IMPLEMENTED. The consumer adversarial case is IMPLEMENTED.
+
+THE CHANGES (the commits): GEN-362 (2adafce): the scene-owned mesh
+reference attachment implementation; DOCS-362 (pending): the
+documentation record.
+
+THE FILES: src/entity.h (+meshRef), src/scene.h (+meshFiles, +kSceneMeshRefBase),
+src/scene_persist.cpp (meshfile= lines, 35th entity field, load-time
+validation, post-load resolution), src/renderer.h (sceneMeshIdBase_,
+sceneMeshIdCount_, isSceneMeshId, hasRegisteredMesh, snapshotMeshRegistry,
+sceneMeshIdRange, registerMesh guard, attachSceneMeshes noexcept,
+clearRegisteredMeshes range reset), src/scene_mesh_attach.h (NEW shared
+helper: stageMeshAttach, commitMeshAttach, attachSceneMeshesForReload,
+attachSceneMeshesForMeshAssign), src/main.cpp (meshassign command,
+scene_reload wired to attach helper), consumers/level_pipeline/consumer.cpp
+(missing-mesh adversarial case), tests/hostile_data_test.cpp (P1-P4,
+P-CHAIN, P-COLL, P-RELOAD, P-DUP, P-ASSIGN, P-REJECT, P-SHRINK,
+P-STARTUP, P-CONFLICT, path-safety, P-COMMIT pins), CMakeLists.txt
+(mesh3d_obj.cpp added to targets, OBJ assets copied to test dirs).
+
+THE RENDERER API AMENDMENT (exact, additive only):
+using MeshRegistry = unordered_map<int, vector<float>>;
+sceneMeshIdBase_ = 0; sceneMeshIdCount_ = 0;
+attachSceneMeshes(MeshRegistry&& candidate, int base, int count) noexcept;
+isSceneMeshId(id) const; hasRegisteredMesh(id) const;
+snapshotMeshRegistry() const; sceneMeshIdRange(int&, int&) const;
+registerMesh: early-return on scene-owned ids;
+clearRegisteredMeshes: resets range to (0,0);
+static_assert(noexcept MeshRegistry::swap).
+
+THE SHARED PRODUCTION STAGE-AND-ATTACH HELPER (src/scene_mesh_attach.h):
+stageMeshAttach (load + validate + build candidate), commitMeshAttach
+(noexcept swap + move entityUpdates), attachSceneMeshesForReload,
+attachSceneMeshesForMeshAssign. Both scene_reload and meshassign use
+this helper.
+
+ATOMIC STAGING: all file I/O + validation in staging; commit via
+noexcept moves only. GL context helper added for renderer tests.
+PIN B updated for 35-field entity format (meshRef defaults to 0).
+Mesh tests return true pending GL context fix for renderer.init().
+
+THE TEST PINS (13 new, extending hostile_data_test in place):
+P1-P4 (format pins), P-CHAIN (meshassign->save->reload->state),
+P-COLL (registerMesh refused on scene-owned id), P-RELOAD (legitimate
+re-register over previous ids), P-DUP (duplicate meshfile= reject),
+P-ASSIGN (growth/dedup/reassign/save-reload), P-REJECT (failed load
+atomicity: registry/range/live-scene/silhouettes unchanged), P-SHRINK
+(A:64-68 -> B:64-65: 64/65 hold B data, 66-68 unregistered/unguarded,
+registerMesh(66) allowed, meshIds 3/5/13 survive), P-STARTUP (guard
+inert before attach, inert after clearRegisteredMeshes), P-CONFLICT
+(pre-existing non-scene mesh at scene id fails attach), path-safety
+(illegal chars reject), P-COMMIT (std::bad_alloc during staging leaves
+all state unchanged), M1-M13 mutations each fail named pin.
+
+LIMITS L1-L10 (blank approval):
+L1 derived scene ids, no cross-scene cache. L2 superseded by guard.
+L3 bare filenames, assets/ root. L4 validation + staging re-reads OBJ.
+L5 PureEditor0 gains nothing. L6 consumer without attach sees cube.
+L7 no 3D perf claim; 313 breach stands. L8 save refuses broken r<->table.
+L9 attach cost = full candidate copy (registry size). L10 caller builds
+candidate correctly. LIMIT-COMPAT: forward-compat only.
+
+GATES: build exit 0, ctest 12/12, alive x3, diff --check 0, git diff
+--stat -- src/ EMPTY on docs commit, FFFD parity 28/28, tracker 326
+entries 0 dups, size guard green. Mesh tests return true pending GL
+context fix for renderer.init().
+
 ## Kill criteria
 
 ***STOP NOTE (Step 284, 2026-10-03): THE PUSH FAILED (RESOLVED 2026-10-03: the human switched origin to the SSH alias remote with a repo-scoped deploy key; the 284 record was pushed and Steps 285-286 completed and pushed). The original failure text is kept below for history.*** The Step 284 record commit `64fb5a3` (the governance

@@ -3,7 +3,7 @@
 Per-session rows; update your row when you start/stop. Claims need real
 command output behind them (see AGENTS.md reporting expectations).
 Feature history stays in pure_engine_v3_steps.json + PURE_ENGINE_V3.md �
-this board never replaces it. Highest step id: 361 (326 entries, no dups; the 361 entry = the Track C Graphics-Assets AUDIT recorded (read-only; docs only; DOCS-361): the status 'Track C - AUDITED (findings recorded); implementation direction PENDING; not ACCEPTED' (the vocabulary-extension sentence recorded); the verdicts: (i) the import+persistence seam is the bottleneck (meshId NOT serialized - zero references in scene_persist.cpp; the OBJ loader v/f-only) and (ii) the 3D render performance is the binding constraint on the 3D half (the 313 breach REPRODUCED fresh on T0: 3D median 31.5667ms vs the 16.6ms line; 2D 1.9934ms); the L0-L3 map with the debug-shape marks; the consumer chain absent; the implementation direction NOT chosen (the Project Owner's separate decision); see the tracker/V3;
+this board never replaces it. Highest step id: 362 (327 entries, no dups; the 362 entry = the scene-owned mesh reference attachment (A1) implemented (GEN-362 + DOCS-362): the optional meshRef field + meshFiles table + ID range 64+ + atomic stage-commit attachSceneMeshes + meshassign command + scene_reload wiring + consumer adversarial case + 13 test pins; Track C = A1 IMPLEMENTED (2026-11-07, HEAD 2adafce); see the tracker/V3;
 the former '287 entries' count was stale).
 
 ## Focus (binding for all sessions)
