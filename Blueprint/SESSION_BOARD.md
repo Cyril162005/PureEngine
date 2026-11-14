@@ -6,6 +6,29 @@ Feature history stays in pure_engine_v3_steps.json + PURE_ENGINE_V3.md �
 this board never replaces it. Highest step id: 362 (327 entries, no dups; the 362 entry = the scene-owned mesh reference attachment (A1) implemented (GEN-362 + DOCS-362): the optional meshRef field + meshFiles table + ID range 64+ + atomic stage-commit attachSceneMeshes + meshassign command + scene_reload wiring + consumer adversarial case + 13 test pins; Track C = A1 IMPLEMENTED (2026-11-07, HEAD 2adafce); see the tracker/V3;
 the former '287 entries' count was stale).
 
+**DOCS-362B amendment (2026-11-14):** Step 362 = **NOT ACCEPTED,
+VERIFICATION REQUIRED** (the owner smoke is pending: 8 rows,
+PASS | FAIL | NOT TRIED; two NOT TRIED rows block acceptance; not
+marked by Main). REM-362A (a17eb86) is pushed (5bb6bce..a17eb86) and
+is the current HEAD. The row above's "+ 13 test pins" claim and the
+V3 DOCS-362 pin/gate statements are corrected by the STEP-362
+AMENDMENT block in PURE_ENGINE_V3.md: the 16-entry pin census (4
+pre-existing active: P1, P3, P4, the consumer missing-OBJ case; 11
+GL placeholders never executed: P-CHAIN, P-COLL, P-RELOAD, P-DUP,
+P-ASSIGN, P-REJECT, P-SHRINK, P-STARTUP, P-CONFLICT, path-safety,
+P-COMMIT; P2 active from REM-362A; PIN B, B2, B3 and the
+malformed-atomicity pin active from REM-362A); M1-M14 (the registered
+list, not M1-M13) have never been run (headless GL unproven on
+ctest); the contract is meshRef == 0 -> 34-field/33-comma,
+meshRef != 0 -> 35-field/34-comma (GEN-362 wrote the 35th field
+unconditionally; REM-362A made it conditional and restored PIN B to
+33 commas); P2 = the 474-byte SHA-256
+8412053cbc2440c3bc01559c63ca36780e3170942589891d3026f74974f57bf3
+baseline from commit 23cd07a (strict byte compare); the GEN-362
+CMakeLists.txt +24 stays a disclosed deviation, NOT ratified. Step
+363 and Stage 6B are not authorized (6B stays REJECTED pending
+design correction).
+
 ## Focus (binding for all sessions)
 - **ENGINE-FIRST**: work lands in `src/` + `tests/`; games only on explicit request.
 - **Main is the sole git commit/push.** Feature sessions implement ? report;
