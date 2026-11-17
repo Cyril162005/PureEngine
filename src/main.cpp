@@ -1726,7 +1726,7 @@ if (clip != animations.end()) {
                     pe::feedKey(console, GLFW_KEY_PERIOD, false);
                 }
                 if (input.isEdge(window, GLFW_KEY_MINUS)) {
-                    pe::feedKey(console, GLFW_KEY_MINUS, false);
+                    pe::feedKey(console, GLFW_KEY_MINUS, shift);
                 }
                 if (input.isEdge(window, GLFW_KEY_UP)) {
                     pe::feedKey(console, GLFW_KEY_UP, false);

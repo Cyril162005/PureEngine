@@ -830,6 +830,27 @@ static bool checkConsoleFeedKey() {
     return true;
 }
 
+// FIX-362-CONSOLE: shifted MINUS types '_' (the scene-persistence
+// command names scene_dump/scene_reload contain '_'); unshifted
+// MINUS still types '-'. The old charset produced '-' for both.
+static bool checkConsoleShiftMinus() {
+    pe::Console shifted;
+    pe::feedKey(shifted, GLFW_KEY_MINUS, true);
+    if (shifted.input != "_") {
+        std::cerr << "ShiftMinus: feedKey(MINUS, shift=true) built '"
+                  << shifted.input << "' (want _)\n";
+        return false;
+    }
+    pe::Console plain;
+    pe::feedKey(plain, GLFW_KEY_MINUS, false);
+    if (plain.input != "-") {
+        std::cerr << "ShiftMinus: feedKey(MINUS, shift=false) built '"
+                  << plain.input << "' (want -)\n";
+        return false;
+    }
+    return true;
+}
+
 static bool checkConsoleSubmit() {
     pe::Console c;
     // Game-side command via the registration mechanism (the "list
@@ -11824,6 +11845,7 @@ int main() {
     const bool eventsEdgeOk = checkEventsEdgeCases();
     const bool consoleToggleOk = checkConsoleToggle();
     const bool consoleFeedOk = checkConsoleFeedKey();
+    const bool consoleShiftMinusOk = checkConsoleShiftMinus();
     const bool consoleSubmitOk = checkConsoleSubmit();
     const bool consoleHistoryOk = checkConsoleHistory();
     const bool gamepadDeadzoneOk = checkGamepadDeadzone();
@@ -12016,7 +12038,7 @@ int main() {
         !hierarchyChainOk || !hierarchyRefusalsOk || !hierarchyEdgeOk ||
         !fontCellsOk || !fontMetricsOk ||
         !eventsOrderOk || !eventsUnsubOk || !eventsEdgeOk || !eventThrowOnceOk || !eventGapOk || !followLerpOk || !consoleContractOk || !particleContractOk || !timeContractOk || !windowGuardOk || !windowBootOk || !draw2dOk || !perspectiveOk || !camera3DOk || !mesh3DOk || !depthStateOk || !view3DOk || !editorLiteOk || !editorSafetyOk || !editorKillOk || !editorSpawnOk || !editorKillOk || !editorSpawnOk || !debugFrameOk || !debug3dParseOk || !nohostilesParseOk || !nohostilesKillOk || !bounceRestOk || !pongStuckOk || !cameraHalfOk || !meshLoadOk || !meshRegistryOk || !texturedMeshOk || !meshTexIdOk || !meshLightOk || !meshOcclusionOk || !meshDepthStateOk || !wedgeMeshOk || !texIdParseOk || !meshStateLeakOk || !frozen3DConsumerOk || !meshWorldLightOk || !meshSizingOk || !meshSizeInvariantOk || !aabbDebugSizeOk || !rotationYOk || !massWeightingOk || !tileResolveOk || !dropPhysicsOk || !sandboxResolveOk || !bounceTunnelOk || !spawnQueueOk || !restitutionOk || !frictionOk || !meshHandleOk || !meshIdParseOk || !camParseOk || !orbitOk || !fovParseOk || !tint3DOk || !arc3DOk || !entity3DRefreshOk || !pyramidOk || !entity3DYawOk || !entity3DOk ||
-        !consoleToggleOk || !consoleFeedOk || !consoleSubmitOk ||
+        !consoleToggleOk || !consoleFeedOk || !consoleShiftMinusOk || !consoleSubmitOk ||
         !consoleHistoryOk ||
         !gamepadDeadzoneOk || !gamepadButtonsOk || !gamepadEdgeOk ||
         !gamepadPollOk || !mouseInputOk || !prefabSystemOk || !prefabSceneSpawnOk || !prefabLiveOk ||

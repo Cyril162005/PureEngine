@@ -109,10 +109,12 @@ inline bool isBuiltinName(const std::string& lowered) {
 inline void toggle(Console& c) { c.open = !c.open; }
 
 // Feed one edge-detected key press into the input line. Accepted:
-// A-Z (shift selects case), 0-9 (shift ignored — no shifted punctuation
-// in the Step-66 charset), SPACE, '.', '-', BACKSPACE (safe on empty).
-// Anything else is ignored. Unconditional by design: the CALLER forwards
-// keys only while the console is open (wiring step, not here).
+// A-Z (shift selects case), 0-9 (shift ignored), SPACE, '.', '-'/'_'
+// (FIX-362-CONSOLE: shifted MINUS inserts '_' — the scene-persistence
+// command names scene_dump/scene_reload contain '_'), BACKSPACE (safe
+// on empty). Anything else is ignored. Unconditional by design: the
+// CALLER forwards keys only while the console is open (wiring step,
+// not here).
 inline void feedKey(Console& c, int glfwKey, bool shift) {
     if (glfwKey >= GLFW_KEY_A && glfwKey <= GLFW_KEY_Z) {
         const char upper =
@@ -134,7 +136,7 @@ inline void feedKey(Console& c, int glfwKey, bool shift) {
             c.input += '.';
             break;
         case GLFW_KEY_MINUS:
-            c.input += '-';
+            c.input += shift ? '_' : '-';   // FIX-362-CONSOLE
             break;
         case GLFW_KEY_BACKSPACE:
             if (!c.input.empty()) {
