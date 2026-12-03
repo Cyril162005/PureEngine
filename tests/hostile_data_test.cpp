@@ -19,6 +19,7 @@
 #include "../src/font.h"
 #include "../src/hostile_data.h"
 #include "../src/scene.h"
+#include "../src/scene_mesh_attach.h"
 #include "../src/simulation.h"
 #include "../src/tilemap.h"
 #include "../src/engine_time.h"
@@ -11306,30 +11307,14 @@ static bool checkMeshAssignChain() {
     fs::create_directories(tmpDir);
     const fs::path scenePath = tmpDir / "meshchain_scene.txt";
 
-    // Create a renderer and load a mesh to assign
+    // TEST-362C CPU correction: no renderer.init() — the registry and the
+    // attach helpers are GL-free; the attach loads the OBJ itself.
     pe::Renderer renderer;
-    if (!renderer.init()) {
-        std::cerr << "P-CHAIN: renderer init failed\n";
-        fs::remove_all(tmpDir);
-        return false;
-    }
 
-    std::vector<float> tetraMesh;
-    if (!pe::loadMeshFromObj("mesh_tetrahedron.obj", tetraMesh)) {
-        std::cerr << "P-CHAIN: failed to load tetrahedron mesh\n";
-        renderer.shutdown();
-        fs::remove_all(tmpDir);
-        return false;
-    }
-
-    // Register it at a scene-owned id (64)
-    renderer.registerMesh(64, std::move(tetraMesh));
-
-    // Create a scene with one entity
+    // Create a scene with one meshed entity
     pe::Scene scene;
     scene.name = "meshchain_test";
     pe::Entity e(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0);
-    e.meshId = 64;
     e.meshRef = 1;
     scene.entities.push_back(e);
     scene.meshFiles.push_back("mesh_tetrahedron.obj");
@@ -11337,7 +11322,6 @@ static bool checkMeshAssignChain() {
     // Save the scene
     if (!pe::saveSceneToFile(scene, scenePath.string())) {
         std::cerr << "P-CHAIN: saveSceneToFile failed\n";
-        renderer.shutdown();
         fs::remove_all(tmpDir);
         return false;
     }
@@ -11346,7 +11330,13 @@ static bool checkMeshAssignChain() {
     pe::Scene loaded;
     if (!pe::loadSceneFromFile(scenePath.string(), loaded)) {
         std::cerr << "P-CHAIN: loadSceneFromFile failed\n";
-        renderer.shutdown();
+        fs::remove_all(tmpDir);
+        return false;
+    }
+
+    // The production reload path: stage + commit the mesh attach (CPU-only)
+    if (!pe::attachSceneMeshesForReload(renderer, loaded)) {
+        std::cerr << "P-CHAIN: attachSceneMeshesForReload failed\n";
         fs::remove_all(tmpDir);
         return false;
     }
@@ -11354,20 +11344,17 @@ static bool checkMeshAssignChain() {
     // Verify loaded entity has correct meshRef and meshId
     if (loaded.entities.size() != 1) {
         std::cerr << "P-CHAIN: expected 1 entity, got " << loaded.entities.size() << "\n";
-        renderer.shutdown();
         fs::remove_all(tmpDir);
         return false;
     }
     const auto& le = loaded.entities[0];
     if (le.meshRef != 1) {
         std::cerr << "P-CHAIN: meshRef mismatch: expected 1, got " << le.meshRef << "\n";
-        renderer.shutdown();
         fs::remove_all(tmpDir);
         return false;
     }
     if (le.meshId != 64) {
         std::cerr << "P-CHAIN: meshId mismatch: expected 64, got " << le.meshId << "\n";
-        renderer.shutdown();
         fs::remove_all(tmpDir);
         return false;
     }
@@ -11375,12 +11362,10 @@ static bool checkMeshAssignChain() {
     // Verify the mesh is still registered
     if (!renderer.hasRegisteredMesh(64)) {
         std::cerr << "P-CHAIN: mesh 64 not registered after reload\n";
-        renderer.shutdown();
         fs::remove_all(tmpDir);
         return false;
     }
 
-    renderer.shutdown();
     fs::remove(scenePath);
     fs::remove(tmpDir);
     return true;
@@ -11388,101 +11373,107 @@ static bool checkMeshAssignChain() {
 
 // P-COLL: registerMesh at a scene-owned id is refused; original data intact
 static bool checkMeshCollisionGuard() {
+    // TEST-362C CPU correction: no renderer.init(); the scene-owned range is
+    // set by the CPU-pure attach helper (the production path), so the
+    // registerMesh guard is actually engaged.
     pe::Renderer renderer;
-    if (!renderer.init()) return false;
-
-    // Register a scene-owned mesh at 64
-    std::vector<float> tetraMesh;
-    if (!pe::loadMeshFromObj("mesh_tetrahedron.obj", tetraMesh)) {
-        renderer.shutdown();
+    pe::Scene scene;
+    scene.name = "pcoll";
+    scene.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    scene.entities[0].meshRef = 1;
+    scene.meshFiles.push_back("mesh_tetrahedron.obj");
+    if (!pe::attachSceneMeshesForReload(renderer, scene)) {
+        std::cerr << "P-COLL: attach failed\n";
         return false;
     }
-    renderer.registerMesh(64, std::move(tetraMesh));
+    if (!renderer.isSceneMeshId(64)) {
+        std::cerr << "P-COLL: attach did not make id 64 scene-owned\n";
+        return false;
+    }
 
-    // Try to register a different mesh at 64 via registerMesh (should be refused)
-    std::vector<float> wedgeMesh;
-    pe::loadMeshFromObj("mesh_wedge.obj", wedgeMesh); // may fail but we test the guard
-    // Save original size
-    const size_t beforeSize = renderer.textureCount(); // proxy for registry activity
-
-    // The guard should refuse without storing - we can't directly observe the refusal
-    // but we can verify the original mesh is still there by drawing (requires GL)
-    // For headless test, we verify the renderer still reports the mesh as registered
-    // and the guard path is tested via the renderer's internal logic
-
-    // Actually test: call registerMesh on a scene-owned id and verify no insertion
-    // We'll use the renderer's public hasRegisteredMesh after trying to overwrite
+    // The guard must refuse an overwrite at the scene-owned id 64
     renderer.registerMesh(64, std::vector<float>{1,2,3,4,5}); // dummy data
 
-    // The original mesh should still be registered
+    // The mesh must survive the refusal
     if (!renderer.hasRegisteredMesh(64)) {
         std::cerr << "P-COLL: scene-owned mesh 64 disappeared after refused overwrite\n";
-        renderer.shutdown();
+        return false;
+    }
+    if (!renderer.isSceneMeshId(64)) {
+        std::cerr << "P-COLL: id 64 must remain scene-owned after refusal\n";
         return false;
     }
 
-    // Also verify that non-scene ids still work
+    // Non-scene ids still work
     renderer.registerMesh(100, std::vector<float>{1,2,3,4,5});
     if (!renderer.hasRegisteredMesh(100)) {
         std::cerr << "P-COLL: non-scene mesh 100 not registered\n";
-        renderer.shutdown();
         return false;
     }
-
-    renderer.shutdown();
     return true;
 }
 
 // P-RELOAD: a later scene legitimately re-registers its own table over previous ids
 static bool checkMeshReload() {
+    // TEST-362C CPU correction: no renderer.init(); the range transitions use
+    // the production attach (helper for file-backed scenes, raw commit
+    // primitive for inline data). The staging math (scene_mesh_attach.h
+    // :117-122) ERASES out-of-range scene ids on shrink.
     pe::Renderer renderer;
-    if (!renderer.init()) return false;
 
-    // Scene A: 2 refs (64, 65)
-    std::vector<float> tetraMesh, wedgeMesh;
-    pe::loadMeshFromObj("mesh_tetrahedron.obj", tetraMesh);
-    pe::loadMeshFromObj("mesh_wedge.obj", wedgeMesh);
-    renderer.registerMesh(64, tetraMesh);
-    renderer.registerMesh(65, wedgeMesh);
+    // Scene A: 2 refs (64, 65) via the production helper
+    pe::Scene sceneA;
+    sceneA.name = "pre_a";
+    sceneA.meshFiles = {"mesh_tetrahedron.obj", "mesh_wedge.obj"};
+    sceneA.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    sceneA.entities[0].meshRef = 1;
+    sceneA.entities.push_back(pe::Entity(pe::Vec3(1, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    sceneA.entities[1].meshRef = 2;
+    if (!pe::attachSceneMeshesForReload(renderer, sceneA)) {
+        std::cerr << "P-RELOAD: scene A attach failed\n";
+        return false;
+    }
 
-    // Scene B: 3 refs (64, 65, 66) - should replace
-    std::vector<float> tetraMesh2;
-    pe::loadMeshFromObj("mesh_tetrahedron.obj", tetraMesh2);
-    renderer.registerMesh(64, tetraMesh2);
-    renderer.registerMesh(65, wedgeMesh); // same
-    renderer.registerMesh(66, std::vector<float>{7,8,9,10,11,12,13,14,15,16,17,18}); // new mesh
-
-    // Verify all three are registered
+    // Scene B: 3 refs (64, 65, 66) via the raw commit primitive (inline data)
+    pe::Renderer::MeshRegistry candidateB;
+    candidateB[64] = std::vector<float>(15, 1.0f);
+    candidateB[65] = std::vector<float>(15, 2.0f);
+    candidateB[66] = std::vector<float>(15, 3.0f);
+    renderer.attachSceneMeshes(std::move(candidateB), 64, 3);
     if (!renderer.hasRegisteredMesh(64) || !renderer.hasRegisteredMesh(65) || !renderer.hasRegisteredMesh(66)) {
         std::cerr << "P-RELOAD: not all scene B meshes registered\n";
-        renderer.shutdown();
+        return false;
+    }
+    if (!renderer.isSceneMeshId(64) || !renderer.isSceneMeshId(66)) {
+        std::cerr << "P-RELOAD: scene B range wrong\n";
         return false;
     }
 
-    // Scene C: 1 ref (64) - should shrink, leaving 65,66 unguarded but still registered (non-scene)
-    renderer.registerMesh(64, std::vector<float>{1,2,3,4,5});
-    if (!renderer.hasRegisteredMesh(64)) {
-        std::cerr << "P-RELOAD: scene C mesh 64 not registered\n";
-        renderer.shutdown();
+    // Scene C: 1 ref (64) via the production helper - the shrink ERASES 65/66
+    pe::Scene sceneC;
+    sceneC.name = "pre_c";
+    sceneC.meshFiles = {"mesh_tetrahedron.obj"};
+    sceneC.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    sceneC.entities[0].meshRef = 1;
+    if (!pe::attachSceneMeshesForReload(renderer, sceneC)) {
+        std::cerr << "P-RELOAD: scene C attach failed\n";
         return false;
     }
-    // 65 and 66 should still be registered (they were scene-owned, now unguarded)
-    // The design says they become unguarded but remain registered until overwritten
-    if (!renderer.hasRegisteredMesh(65) || !renderer.hasRegisteredMesh(66)) {
-        std::cerr << "P-RELOAD: scene B meshes 65/66 disappeared after shrink\n";
-        renderer.shutdown();
+    if (!renderer.hasRegisteredMesh(64) || !renderer.isSceneMeshId(64)) {
+        std::cerr << "P-RELOAD: scene C mesh 64 not registered/owned\n";
+        return false;
+    }
+    if (renderer.hasRegisteredMesh(65) || renderer.hasRegisteredMesh(66)) {
+        std::cerr << "P-RELOAD: shrink must erase out-of-range scene ids 65/66\n";
         return false;
     }
 
-    // registerMesh(65, ...) should now be ALLOWED (unguarded)
+    // registerMesh(65, ...) is ALLOWED again (unguarded after the shrink)
     renderer.registerMesh(65, std::vector<float>{99,99,99,99,99});
-    if (!renderer.hasRegisteredMesh(65)) {
-        std::cerr << "P-RELOAD: registerMesh(65) refused after shrink\n";
-        renderer.shutdown();
+    if (!renderer.hasRegisteredMesh(65) || renderer.isSceneMeshId(65)) {
+        std::cerr << "P-RELOAD: registerMesh(65) after shrink must register non-scene\n";
         return false;
     }
-
-    renderer.shutdown();
     return true;
 }
 
@@ -11517,72 +11508,102 @@ static bool checkMeshDupReject() {
 // P-ASSIGN: meshassign growth, dedup, reassign, save/reload preservation
 // This test is partially covered by P-CHAIN but we add a dedicated one for the full lifecycle
 static bool checkMeshAssignLifecycle() {
-    // This is an integration test requiring the meshassign command
-    // We'll test the core logic here by simulating the attach sequence
+    // TEST-362C CPU correction: the production meshAssign path (the meshassign
+    // command's helper) - growth, dedup, reassign - all CPU-only.
     pe::Renderer renderer;
-    if (!renderer.init()) return false;
+    pe::Scene scene;
+    scene.name = "passign";
+    scene.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
 
     // 1. First assignment: empty table -> grows to 1
-    std::vector<float> tetraMesh;
-    if (!pe::loadMeshFromObj("mesh_tetrahedron.obj", tetraMesh)) {
-        renderer.shutdown();
+    if (!pe::meshAssign(renderer, scene, 0, "mesh_tetrahedron.obj")) {
+        std::cerr << "P-ASSIGN: first assign failed\n";
         return false;
     }
-    renderer.registerMesh(64, std::move(tetraMesh));
-    if (!renderer.hasRegisteredMesh(64)) {
-        renderer.shutdown();
+    if (!renderer.hasRegisteredMesh(64) || !renderer.isSceneMeshId(64)) {
+        std::cerr << "P-ASSIGN: first assign did not own 64\n";
         return false;
     }
-    if (!renderer.isSceneMeshId(64)) {
-        renderer.shutdown();
+    if (scene.entities[0].meshRef != 1 || scene.entities[0].meshId != 64) {
+        std::cerr << "P-ASSIGN: entity meshRef/meshId wrong after first assign\n";
         return false;
     }
 
     // 2. New filename -> grows to 2
-    std::vector<float> wedgeMesh;
-    pe::loadMeshFromObj("mesh_wedge.obj", wedgeMesh);
-    renderer.registerMesh(65, std::move(wedgeMesh));
+    if (!pe::meshAssign(renderer, scene, 0, "mesh_wedge.obj")) {
+        std::cerr << "P-ASSIGN: second assign failed\n";
+        return false;
+    }
     if (!renderer.hasRegisteredMesh(65) || !renderer.isSceneMeshId(65)) {
-        renderer.shutdown();
+        std::cerr << "P-ASSIGN: growth to 65 failed\n";
+        return false;
+    }
+    if (scene.entities[0].meshRef != 2 || scene.entities[0].meshId != 65) {
+        std::cerr << "P-ASSIGN: entity must point at the new mesh\n";
         return false;
     }
 
-    // 3. Dedup: assign same file again -> no growth
-    std::vector<float> tetraMesh2;
-    pe::loadMeshFromObj("mesh_tetrahedron.obj", tetraMesh2);
-    // In real code this would reuse id 64, not add 66
-    // Here we just verify that registering at 64 again works (replaces)
-    renderer.registerMesh(64, std::move(tetraMesh2));
-    if (!renderer.hasRegisteredMesh(64)) {
-        renderer.shutdown();
+    // 3. Dedup: assign the first file again -> no growth, ref 1
+    if (!pe::meshAssign(renderer, scene, 0, "mesh_tetrahedron.obj")) {
+        std::cerr << "P-ASSIGN: dedup assign failed\n";
         return false;
     }
-    // 65 should still exist
-    if (!renderer.hasRegisteredMesh(65)) {
-        renderer.shutdown();
+    if (scene.meshFiles.size() != 2) {
+        std::cerr << "P-ASSIGN: dedup must not grow the table\n";
         return false;
     }
-
-    // 4. Reassign away: entity moved, entry retained
-    // The entry at 64 remains registered even if no entity points to it
+    if (scene.entities[0].meshRef != 1 || scene.entities[0].meshId != 64) {
+        std::cerr << "P-ASSIGN: dedup must reuse ref 1 / id 64\n";
+        return false;
+    }
     if (!renderer.hasRegisteredMesh(64) || !renderer.hasRegisteredMesh(65)) {
-        renderer.shutdown();
+        std::cerr << "P-ASSIGN: both meshes must stay registered\n";
         return false;
     }
 
-    renderer.shutdown();
+    // 4. Save/reload preservation through the production helpers (temp explicit path)
+    const fs::path tmpDirA = fs::temp_directory_path() / "pureengine_passign_test";
+    fs::create_directories(tmpDirA);
+    const std::string path = (tmpDirA / "pcassign_scene.txt").string();
+    if (!pe::saveSceneToFile(scene, path)) {
+        std::cerr << "P-ASSIGN: save failed\n";
+        return false;
+    }
+    pe::Scene loaded;
+    if (!pe::loadSceneFromFile(path, loaded)) {
+        std::cerr << "P-ASSIGN: reload failed\n";
+        return false;
+    }
+    if (loaded.entities[0].meshRef != 1 || loaded.entities[0].meshId != 64) {
+        std::cerr << "P-ASSIGN: reloaded meshRef must persist and the loader must resolve meshId to 64\n";
+        return false;
+    }
+    if (!pe::attachSceneMeshesForReload(renderer, loaded)) {
+        std::cerr << "P-ASSIGN: reload attach failed\n";
+        return false;
+    }
+    if (loaded.entities[0].meshId != 64) {
+        std::cerr << "P-ASSIGN: reload attach must resolve meshId to 64\n";
+        return false;
+    }
     return true;
 }
 
 // P-REJECT extended: a failed load must not change registry, range, live scene, or drawn meshes
 static bool checkMeshRejectAtomicity() {
+    // TEST-362C CPU correction: no renderer.init(); the scene-owned range is
+    // set by the production attach helper, otherwise isSceneMeshId(64) could
+    // never be true and the preservation asserts below were unsatisfiable.
     pe::Renderer renderer;
-    if (!renderer.init()) return false;
-
-    // Set up a valid scene first
-    std::vector<float> tetraMesh;
-    pe::loadMeshFromObj("mesh_tetrahedron.obj", tetraMesh);
-    renderer.registerMesh(64, std::move(tetraMesh));
+    pe::Scene valid;
+    valid.name = "preject_valid";
+    valid.meshFiles = {"mesh_tetrahedron.obj"};
+    valid.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    valid.entities[0].meshRef = 1;
+    if (!pe::attachSceneMeshesForReload(renderer, valid)) {
+        std::cerr << "P-REJECT: valid attach failed\n";
+        return false;
+    }
 
     const fs::path tmpDir = fs::temp_directory_path() / "pureengine_meshatomic_test";
     fs::create_directories(tmpDir);
@@ -11604,7 +11625,6 @@ static bool checkMeshRejectAtomicity() {
         std::cerr << "P-REJECT: load should have failed for missing mesh\n";
         fs::remove(scenePath);
         fs::remove(tmpDir);
-        renderer.shutdown();
         return false;
     }
 
@@ -11613,93 +11633,100 @@ static bool checkMeshRejectAtomicity() {
         std::cerr << "P-REJECT: mesh 64 disappeared after failed load\n";
         fs::remove(scenePath);
         fs::remove(tmpDir);
-        renderer.shutdown();
         return false;
     }
     if (!renderer.isSceneMeshId(64)) {
         std::cerr << "P-REJECT: scene range changed after failed load\n";
         fs::remove(scenePath);
         fs::remove(tmpDir);
-        renderer.shutdown();
         return false;
     }
     if (renderer.isSceneMeshId(65)) {
         std::cerr << "P-REJECT: scene range expanded after failed load\n";
         fs::remove(scenePath);
         fs::remove(tmpDir);
-        renderer.shutdown();
         return false;
     }
 
     fs::remove(scenePath);
     fs::remove(tmpDir);
-    renderer.shutdown();
     return true;
 }
 
 // P-SHRINK: A(64-68) then B(64-65): 64/65 hold B's data; 66-68 unregistered/unguarded
 static bool checkMeshShrink() {
+    // TEST-362C CPU correction: scene A via the raw commit primitive (5 inline
+    // entries, no files needed), scene B via the production helper - the
+    // staging math must ERASE 66-68 and keep non-scene ids.
     pe::Renderer renderer;
-    if (!renderer.init()) return false;
 
-    // Scene A: 5 refs (64-68)
+    // Scene A: 5 refs (64-68), inline data
+    pe::Renderer::MeshRegistry candidateA;
     for (int i = 0; i < 5; ++i) {
-        renderer.registerMesh(64 + i, std::vector<float>(15, float(i)));
+        candidateA[64 + i] = std::vector<float>(15, float(i));
     }
+    renderer.attachSceneMeshes(std::move(candidateA), 64, 5);
     for (int i = 0; i < 5; ++i) {
         if (!renderer.hasRegisteredMesh(64 + i) || !renderer.isSceneMeshId(64 + i)) {
             std::cerr << "P-SHRINK: scene A mesh " << (64+i) << " not registered/owned\n";
-            renderer.shutdown();
             return false;
         }
     }
 
-    // Scene B: 2 refs (64, 65) - should shrink
-    renderer.registerMesh(64, std::vector<float>{1,1,1});
-    renderer.registerMesh(65, std::vector<float>{2,2,2});
-    // The shrink logic should have unregistered 66,67,68 and updated the range
-
-    // 64/65 hold B's data
-    if (!renderer.hasRegisteredMesh(64) || !renderer.hasRegisteredMesh(65)) {
-        std::cerr << "P-SHRINK: B's meshes 64/65 not registered\n";
-        renderer.shutdown();
+    // Scene B: 2 refs (64, 65) via the production helper (real files)
+    pe::Scene sceneB;
+    sceneB.name = "pshrink_b";
+    sceneB.meshFiles = {"mesh_tetrahedron.obj", "mesh_wedge.obj"};
+    sceneB.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    sceneB.entities[0].meshRef = 1;
+    sceneB.entities.push_back(pe::Entity(pe::Vec3(1, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    sceneB.entities[1].meshRef = 2;
+    if (!pe::attachSceneMeshesForReload(renderer, sceneB)) {
+        std::cerr << "P-SHRINK: scene B attach failed\n";
         return false;
     }
 
-    // 66-68 should be unregistered (shrink cleanup)
-    // Note: the actual shrink happens in the attach helper, not in renderer directly
-    // This test verifies the renderer's state after the attach helper runs
-    // For now we verify that non-scene ids 3,5,13 survive
+    // 64/65 hold B's data and are owned
+    if (!renderer.hasRegisteredMesh(64) || !renderer.hasRegisteredMesh(65)) {
+        std::cerr << "P-SHRINK: B's meshes 64/65 not registered\n";
+        return false;
+    }
+    if (!renderer.isSceneMeshId(64) || !renderer.isSceneMeshId(65)) {
+        std::cerr << "P-SHRINK: B's range must be 64-65\n";
+        return false;
+    }
+
+    // 66-68 must be ERASED by the shrink (staging math, scene_mesh_attach.h:117-122)
+    if (renderer.hasRegisteredMesh(66) || renderer.hasRegisteredMesh(67) || renderer.hasRegisteredMesh(68)) {
+        std::cerr << "P-SHRINK: out-of-range ids 66-68 must be erased\n";
+        return false;
+    }
+
+    // Non-scene ids 3/5/13 survive any attach
     renderer.registerMesh(3, std::vector<float>{3,3,3});
     renderer.registerMesh(5, std::vector<float>{5,5,5});
     renderer.registerMesh(13, std::vector<float>{13,13,13});
-
-    // 3,5,13 should survive any shrink
     if (!renderer.hasRegisteredMesh(3) || !renderer.hasRegisteredMesh(5) || !renderer.hasRegisteredMesh(13)) {
         std::cerr << "P-SHRINK: non-scene meshes 3/5/13 did not survive\n";
-        renderer.shutdown();
         return false;
     }
-
-    renderer.shutdown();
     return true;
 }
 
 // P-STARTUP: before any attach, registerMesh(64,...) allowed; after clear, allowed again
 static bool checkMeshStartup() {
+    // TEST-362C CPU correction: no renderer.init() - the guard-inert semantics
+    // are pure registry state.
     pe::Renderer renderer;
-    if (!renderer.init()) return false;
 
     // Before any attach: guard inert, registerMesh(64, ...) allowed
     renderer.registerMesh(64, std::vector<float>{1,2,3,4,5});
     if (!renderer.hasRegisteredMesh(64)) {
         std::cerr << "P-STARTUP: registerMesh(64) refused before any attach\n";
-        renderer.shutdown();
         return false;
     }
     if (renderer.isSceneMeshId(64)) {
         std::cerr << "P-STARTUP: isSceneMeshId(64) true before any attach\n";
-        renderer.shutdown();
         return false;
     }
 
@@ -11709,12 +11736,10 @@ static bool checkMeshStartup() {
     renderer.clearRegisteredMeshes();
     if (renderer.hasRegisteredMesh(64)) {
         std::cerr << "P-STARTUP: mesh 64 still registered after clear\n";
-        renderer.shutdown();
         return false;
     }
     if (renderer.isSceneMeshId(64)) {
         std::cerr << "P-STARTUP: isSceneMeshId(64) true after clear\n";
-        renderer.shutdown();
         return false;
     }
 
@@ -11722,54 +11747,54 @@ static bool checkMeshStartup() {
     renderer.registerMesh(64, std::vector<float>{9,9,9});
     if (!renderer.hasRegisteredMesh(64)) {
         std::cerr << "P-STARTUP: registerMesh(64) refused after clear\n";
-        renderer.shutdown();
         return false;
     }
     if (renderer.isSceneMeshId(64)) {
         std::cerr << "P-STARTUP: isSceneMeshId(64) true after clear+register\n";
-        renderer.shutdown();
         return false;
     }
 
-    renderer.shutdown();
     return true;
 }
 
 // P-CONFLICT: a pre-existing non-scene mesh at a scene id fails the attach before mutation
 static bool checkMeshConflict() {
+    // TEST-362C CPU correction: exercise the PRODUCTION conflict scan -
+    // stageMeshAttach refuses when a non-scene mesh occupies a new scene id
+    // (scene_mesh_attach.h:140-143), before any commit.
     pe::Renderer renderer;
-    if (!renderer.init()) return false;
 
-    // Pre-register a non-scene mesh at 64
+    // Pre-register a non-scene mesh at 64 (the guard is inert before any attach)
     renderer.registerMesh(64, std::vector<float>{1,2,3,4,5});
     if (!renderer.hasRegisteredMesh(64)) {
-        renderer.shutdown();
+        std::cerr << "P-CONFLICT: pre-registration failed\n";
         return false;
     }
     if (renderer.isSceneMeshId(64)) {
         std::cerr << "P-CONFLICT: isSceneMeshId(64) true before conflict test\n";
-        renderer.shutdown();
         return false;
     }
 
-    // In the real attach helper, the conflict scan would check:
-    // for each new scene id, if isSceneMeshId(id) is false but hasRegisteredMesh(id) is true
-    // -> conflict. We can't call the internal helper, but we verify the condition detection.
-    bool conflict = renderer.hasRegisteredMesh(64) && !renderer.isSceneMeshId(64);
-    if (!conflict) {
-        std::cerr << "P-CONFLICT: conflict condition not detected\n";
-        renderer.shutdown();
+    // The production attach must FAIL (conflict) and change nothing
+    pe::Scene scene;
+    scene.name = "pconflict";
+    scene.meshFiles = {"mesh_tetrahedron.obj"};
+    scene.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    scene.entities[0].meshRef = 1;
+    if (pe::attachSceneMeshesForReload(renderer, scene)) {
+        std::cerr << "P-CONFLICT: attach must fail on a non-scene mesh at a scene id\n";
         return false;
     }
 
-    // The original mesh should remain
+    // The original mesh should remain, and nothing became scene-owned
     if (!renderer.hasRegisteredMesh(64)) {
         std::cerr << "P-CONFLICT: original mesh disappeared during conflict detection\n";
-        renderer.shutdown();
         return false;
     }
-
-    renderer.shutdown();
+    if (renderer.isSceneMeshId(64)) {
+        std::cerr << "P-CONFLICT: the failed attach must not set the scene range\n";
+        return false;
+    }
     return true;
 }
 
@@ -11858,29 +11883,28 @@ int main() {
     const bool prefabLiveOk = checkPrefabLiveSpawn();
     const bool particleSpawnOk = checkParticleSpawn();
 
-    // Step 362 pins - TEMPORARILY DISABLED: require GL context fix
-    // const bool meshChainOk = checkMeshAssignChain();
-    // const bool meshCollOk = checkMeshCollisionGuard();
-    // const bool meshReloadOk = checkMeshReload();
-    // const bool meshDupOk = checkMeshDupReject();
-    // const bool meshAssignOk = checkMeshAssignLifecycle();
-    // const bool meshRejectOk = checkMeshRejectAtomicity();
-    // const bool meshShrinkOk = checkMeshShrink();
-    // const bool meshStartupOk = checkMeshStartup();
-    // const bool meshConflictOk = checkMeshConflict();
-    // const bool meshPathOk = checkMeshPathSafety();
-    // const bool meshCommitOk = checkMeshCommitAtomicity();
-    const bool meshChainOk = true;
-    const bool meshCollOk = true;
-    const bool meshReloadOk = true;
-    const bool meshDupOk = true;
-    const bool meshAssignOk = true;
-    const bool meshRejectOk = true;
-    const bool meshShrinkOk = true;
-    const bool meshStartupOk = true;
-    const bool meshConflictOk = true;
-    const bool meshPathOk = true;
-    const bool meshCommitOk = true;
+    // Step 362 pins - the CPU-only pins are ACTIVATED (TEST-362C).
+    // TEST-362C: the CPU-only pins are ACTIVATED (real calls against the
+    // corrected bodies — no renderer.init()/shutdown(); the registry and the
+    // attach helpers are GL-free, verified at renderer.h:758-798 and
+    // scene_mesh_attach.h:68-191). The GL-dependent and stub pins stay
+    // disclosed placeholders. HEADLESS-GL: NOT PROVEN.
+    const bool meshChainOk = checkMeshAssignChain();      // CPU-corrected (production reload attach)
+    const bool meshCollOk = checkMeshCollisionGuard();    // CPU-corrected (attach engages the guard)
+    const bool meshReloadOk = checkMeshReload();          // CPU-corrected (range transitions)
+    const bool meshDupOk = checkMeshDupReject();          // CPU as-authored
+    const bool meshAssignOk = checkMeshAssignLifecycle(); // CPU-corrected (production meshAssign)
+    const bool meshRejectOk = checkMeshRejectAtomicity(); // CPU-corrected (attach sets the range)
+    const bool meshShrinkOk = checkMeshShrink();          // CPU-corrected (erase semantics)
+    const bool meshStartupOk = checkMeshStartup();        // CPU-corrected (init/shutdown removed)
+    const bool meshConflictOk = checkMeshConflict();      // CPU-corrected (production conflict scan)
+    const bool meshPathOk = checkMeshPathSafety();        // CPU as-authored
+    const bool meshCommitOk = true; // P-COMMIT: NOT PROVEN - the stub has no test body (authoring pending owner decision)
+    std::cout << "MESH-PIN LEDGER: EXECUTED=10 SKIPPED=1 (P-COMMIT stub) chain=" << meshChainOk
+              << " coll=" << meshCollOk << " reload=" << meshReloadOk << " dup=" << meshDupOk
+              << " assign=" << meshAssignOk << " reject=" << meshRejectOk << " shrink=" << meshShrinkOk
+              << " startup=" << meshStartupOk << " conflict=" << meshConflictOk << " path=" << meshPathOk
+              << " commit=STUB" << std::endl;
     const bool emitterRateOk = checkEmitterRateAndCap();
     const bool particleMotionOk = checkParticleMotion();
     const bool particleDeathOk = checkParticleDeath();
