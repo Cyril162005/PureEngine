@@ -4418,16 +4418,24 @@ static bool checkPersistenceFormatPins() {
                      pe::Vec3(1.0f, 1.0f, 1.0f), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
         e.alive = true;
         populated.entities = {e};
-        // Write a 36-field row (too many fields)
+        // TEST-362D (R9, owner-approved): the old row was actually 34 fields
+        // with "" in the health slot (index 28), so it rejected at the health
+        // float parse (scene_persist.cpp:374), never at the shape check. The
+        // row is now a GENUINE 36-field row: a valid 35-field v2 row (30
+        // numerics + tag/parentIndex/animationSpeed/currentClipName +
+        // meshRef=0) plus one extra trailing field. meshRef=0 keeps the
+        // post-parse range check out of the way so the shape check
+        // (scene_persist.cpp:408) is the only thing that can reject. Field
+        // count verified with the loader's own comma/quote splitter.
         std::ofstream f(path, std::ios::binary);
         f << "# scene v2\nscene=malformed\n";
-        f << "entity=0,0,0,0,0,1,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,\"\" ,-1,1,\"\",0,EXTRA\n";
+        f << "entity=0,0,0,0,0,1,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,0.1,7,25,1,1,1,1,1,1,0,\"\",-1,1,\"\",0,EXTRA\n";
         f.close();
         pe::Scene out;
         out.name = "keep";
         out.entities = {e};
         const bool loaded = pe::loadSceneFromFile(path, out);
-        if (loaded) { std::cerr << "malformed: a 36-field row must reject\n"; ok = false; }
+        if (loaded) { std::cerr << "malformed: a 36-field row must be rejected by the shape check\n"; ok = false; }
         if (out.name != "keep") { std::cerr << "malformed: out.name must be unchanged\n"; ok = false; }
         if (out.entities.size() != 1) { std::cerr << "malformed: out.entities must be unchanged\n"; ok = false; }
     }
@@ -11392,9 +11400,17 @@ static bool checkMeshCollisionGuard() {
     }
 
     // The guard must refuse an overwrite at the scene-owned id 64
+    // TEST-362D (R5): assert data identity, not just presence - M5 (guard
+    // removed) left the mesh present, so the pin passed vacuously.
+    const pe::Renderer::MeshRegistry beforeRefusal = renderer.snapshotMeshRegistry();
     renderer.registerMesh(64, std::vector<float>{1,2,3,4,5}); // dummy data
+    const pe::Renderer::MeshRegistry afterRefusal = renderer.snapshotMeshRegistry();
 
-    // The mesh must survive the refusal
+    // The mesh must survive the refusal, with its exact data intact
+    if (afterRefusal.find(64) == afterRefusal.end() || afterRefusal.at(64) != beforeRefusal.at(64)) {
+        std::cerr << "P-COLL: refused overwrite must not change mesh 64 data\n";
+        return false;
+    }
     if (!renderer.hasRegisteredMesh(64)) {
         std::cerr << "P-COLL: scene-owned mesh 64 disappeared after refused overwrite\n";
         return false;
@@ -11477,29 +11493,23 @@ static bool checkMeshReload() {
     return true;
 }
 
-// P-DUP: duplicate meshfile= lines reject the whole load
+// P-DUP: duplicate meshfile= entries reject the attach
 static bool checkMeshDupReject() {
-    const fs::path tmpDir = fs::temp_directory_path() / "pureengine_meshdup_test";
-    fs::create_directories(tmpDir);
-    const fs::path scenePath = tmpDir / "meshdup_scene.txt";
-
-    // Write a scene with duplicate meshfile lines
-    std::ofstream f(scenePath);
-    f << "# scene v2\n";
-    f << "scene=meshdup_test\n";
-    f << "meshfile=mesh_tetrahedron.obj\n";
-    f << "meshfile=mesh_tetrahedron.obj\n"; // duplicate
-    f << "entity=0,0,0,0,0,1,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,\"\",-1,1,\"\"\n";
-    f.close();
-
-    pe::Scene loaded;
-    bool ok = pe::loadSceneFromFile(scenePath.string(), loaded);
-
-    fs::remove(scenePath);
-    fs::remove(tmpDir);
-
-    if (ok) {
-        std::cerr << "P-DUP: duplicate meshfile should have rejected the load\n";
+    // TEST-362D (R4): the duplicate-meshfile rejection lives in the STAGING
+    // helper (scene_mesh_attach.h hasDuplicateMeshFiles, checked at :83) - the
+    // loader (scene_persist.cpp:274-286) stores the table verbatim with no
+    // dedup. The old pin fed a duplicate fixture through loadSceneFromFile and
+    // passed vacuously (its 32-field row was strict-failed at scene_persist.cpp
+    // :408 before anything else); a shape-valid duplicate row LOADS, so the
+    // loader layer cannot host this pin. Repointed at the production helper.
+    pe::Renderer renderer;
+    pe::Scene dup;
+    dup.name = "pdup";
+    dup.meshFiles = { "mesh_tetrahedron.obj", "mesh_tetrahedron.obj" }; // duplicate
+    dup.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    dup.entities[0].meshRef = 1;
+    if (pe::attachSceneMeshesForReload(renderer, dup)) {
+        std::cerr << "P-DUP: duplicate meshfile should have rejected the attach\n";
         return false;
     }
     return true;
@@ -11609,13 +11619,21 @@ static bool checkMeshRejectAtomicity() {
     fs::create_directories(tmpDir);
     const fs::path scenePath = tmpDir / "atomic_scene.txt";
 
-    // Write a scene with a MISSING mesh reference
-    std::ofstream f(scenePath);
-    f << "# scene v2\n";
-    f << "scene=atomic_test\n";
-    f << "meshfile=no_such_mesh_zz.obj\n"; // doesn't exist
-    f << "entity=0,0,0,0,0,1,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,\"\",-1,1,\"\"\n";
-    f.close();
+    // TEST-362D (R2): writer-derived fixture (shape-valid 35-field row,
+    // meshRef=1) so the loader's OBJ validation (scene_persist.cpp:437-443)
+    // is what rejects the load. The old hand-written row was 32 fields and
+    // was strict-failed at :408 BEFORE the OBJ check, so M4a survived and
+    // the atomicity asserts below were never exercised by a real failed load.
+    pe::Scene fixture;
+    fixture.name = "atomic_test";
+    fixture.meshFiles.push_back("no_such_mesh_zz.obj"); // doesn't exist
+    fixture.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    fixture.entities[0].meshRef = 1;
+    if (!pe::saveSceneToFile(fixture, scenePath.string())) {
+        std::cerr << "P-REJECT: fixture save failed\n";
+        fs::remove(tmpDir);
+        return false;
+    }
 
     // Try to load - should fail
     pe::Scene loaded;
@@ -11648,6 +11666,33 @@ static bool checkMeshRejectAtomicity() {
         return false;
     }
 
+    // TEST-362D (R8, owner-corrected): a failed STAGING attach (direct
+    // production helper, no file fixture) must change nothing. Fresh renderer
+    // REQUIRED: a renderer already carrying the [64,65) range would make a
+    // premature range-set invisible. Covers M9 (premature range reservation
+    // on the failed-load path). The unloadable-OBJ staging rejection
+    // (scene_mesh_attach.h:92-97) is NOT PROVEN: the owner declined
+    // diagnostic-string coupling, and the bool interface cannot distinguish
+    // the load-step rejection from the later vertex-size check (:99-102).
+    pe::Renderer fresh;
+    pe::Scene bad;
+    bad.name = "preject_staging";
+    bad.meshFiles.push_back("no_such_mesh_zz.obj");
+    bad.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+    bad.entities[0].meshRef = 1;
+    if (pe::attachSceneMeshesForReload(fresh, bad)) {
+        std::cerr << "P-REJECT: staging attach should have failed for missing mesh\n";
+        return false;
+    }
+    if (fresh.isSceneMeshId(64)) {
+        std::cerr << "P-REJECT: a failed staging attach must not set the scene range\n";
+        return false;
+    }
+    if (fresh.hasRegisteredMesh(64)) {
+        std::cerr << "P-REJECT: a failed staging attach must not register meshes\n";
+        return false;
+    }
+
     fs::remove(scenePath);
     fs::remove(tmpDir);
     return true;
@@ -11672,6 +11717,14 @@ static bool checkMeshShrink() {
             return false;
         }
     }
+
+    // TEST-362D (R7): register the non-scene meshes BEFORE the attach so the
+    // survival clause below is meaningful - M12 (shrink sweep widened to
+    // 0..127) erased them from the candidate and the old after-the-attach
+    // registration hid that completely.
+    renderer.registerMesh(3, std::vector<float>{3,3,3});
+    renderer.registerMesh(5, std::vector<float>{5,5,5});
+    renderer.registerMesh(13, std::vector<float>{13,13,13});
 
     // Scene B: 2 refs (64, 65) via the production helper (real files)
     pe::Scene sceneB;
@@ -11702,10 +11755,7 @@ static bool checkMeshShrink() {
         return false;
     }
 
-    // Non-scene ids 3/5/13 survive any attach
-    renderer.registerMesh(3, std::vector<float>{3,3,3});
-    renderer.registerMesh(5, std::vector<float>{5,5,5});
-    renderer.registerMesh(13, std::vector<float>{13,13,13});
+    // Non-scene ids 3/5/13 (registered BEFORE the attach above) survive it
     if (!renderer.hasRegisteredMesh(3) || !renderer.hasRegisteredMesh(5) || !renderer.hasRegisteredMesh(13)) {
         std::cerr << "P-SHRINK: non-scene meshes 3/5/13 did not survive\n";
         return false;
@@ -11781,12 +11831,21 @@ static bool checkMeshConflict() {
     scene.meshFiles = {"mesh_tetrahedron.obj"};
     scene.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
     scene.entities[0].meshRef = 1;
+    // TEST-362D (R6): capture exact data before the failed attach - M13
+    // (staging mutating the live registry) left the mesh present, so the
+    // presence check alone held while the data had been overwritten.
+    const pe::Renderer::MeshRegistry beforeConflict = renderer.snapshotMeshRegistry();
     if (pe::attachSceneMeshesForReload(renderer, scene)) {
         std::cerr << "P-CONFLICT: attach must fail on a non-scene mesh at a scene id\n";
         return false;
     }
 
-    // The original mesh should remain, and nothing became scene-owned
+    // The original mesh should remain with its data intact, and nothing became scene-owned
+    const pe::Renderer::MeshRegistry afterConflict = renderer.snapshotMeshRegistry();
+    if (afterConflict.find(64) == afterConflict.end() || afterConflict.at(64) != beforeConflict.at(64)) {
+        std::cerr << "P-CONFLICT: original mesh data corrupted during conflict detection\n";
+        return false;
+    }
     if (!renderer.hasRegisteredMesh(64)) {
         std::cerr << "P-CONFLICT: original mesh disappeared during conflict detection\n";
         return false;
@@ -11814,12 +11873,23 @@ static bool checkMeshPathSafety() {
 
     for (const auto& [name, badName] : badNames) {
         const fs::path scenePath = tmpDir / ("path_" + name + ".txt");
-        std::ofstream f(scenePath);
-        f << "# scene v2\n";
-        f << "scene=path_test\n";
-        f << "meshfile=" << badName << "\n";
-        f << "entity=0,0,0,0,0,1,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,\"\",-1,1,\"\"\n";
-        f.close();
+        // TEST-362D (R1): writer-derived fixture (shape-valid 34-field row,
+        // meshRef=0) so the loader's meshfile path validation
+        // (scene_persist.cpp:278-285) is the ONLY thing that can reject the
+        // load. The old hand-written row was 32 fields and was strict-failed
+        // at :408 BEFORE the path check, so M3 survived vacuously. meshRef=0
+        // is required: with meshRef=1 the post-parse OBJ load of the bad path
+        // (:437-443) would also reject under M3 and the pin would stay
+        // vacuous. The "empty" case stays rejected by the empty check :277.
+        pe::Scene fixture;
+        fixture.name = "path_" + name;
+        fixture.meshFiles.push_back(badName);
+        fixture.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+        if (!pe::saveSceneToFile(fixture, scenePath.string())) {
+            std::cerr << "Path-safety: fixture save failed for '" << badName << "'\n";
+            fs::remove(tmpDir);
+            return false;
+        }
 
         pe::Scene loaded;
         bool ok = pe::loadSceneFromFile(scenePath.string(), loaded);

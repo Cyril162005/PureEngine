@@ -815,9 +815,18 @@ static void checkAdversarialPersistence() {
     }
     // 10. Step 362: a missing referenced mesh file rejects the load (saves mesh references, not mesh data)
     {
-        { std::ofstream f(kAdvScene, std::ios::binary | std::ios::trunc);
-          f << "# scene v2\nscene=adv\nmeshfile=no_such_mesh_zz.obj\n"
-               "entity=0,0,0,0,0,1,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,\"\",-1,1,\"\",1\n"; }
+        // TEST-362D (R3): writer-derived fixture (shape-valid 35-field row,
+        // meshRef=1) so the loader's OBJ validation (scene_persist.cpp:437-443)
+        // is what rejects the load; the old hand-written row was 33 fields and
+        // was strict-failed at :408 before the OBJ check.
+        pe::Scene missing;
+        missing.name = "adv";
+        missing.meshFiles.push_back("no_such_mesh_zz.obj");
+        missing.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5, 0.5, 0), 0));
+        missing.entities[0].meshRef = 1;
+        if (!pe::saveSceneToFile(missing, kAdvScene)) {
+            check(false, "adversarial: the missing-mesh fixture save must succeed");
+        }
         pe::Scene t;
         const bool ok = pe::loadSceneFromFile(kAdvScene, t);
         check(!ok, "adversarial: a missing referenced mesh file rejects the load (saves mesh references, not mesh data)");
