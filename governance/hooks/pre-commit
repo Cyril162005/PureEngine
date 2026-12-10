@@ -1,0 +1,37 @@
+#!/bin/sh
+# PE-GOV-001 pre-commit gate (2026-12-05)
+#
+# NOT installed automatically. See governance/hooks/README.md for the manual
+# installation steps (this repo intentionally does NOT set core.hooksPath and
+# does not touch global git config).
+#
+# Runs governance/preflight.ps1 write-intent for every staged file. Fails the
+# commit (exit 1) if any staged file is not covered by an AUTHORIZED/IN_PROGRESS
+# change record, is a protected path, is unmapped/UNKNOWN, or CURRENT_STATE.md
+# is stale.
+
+repo="$(git rev-parse --show-toplevel)"
+status=0
+
+staged="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [ -z "$staged" ]; then
+    echo "[pe-governance] pre-commit: nothing staged to check"
+    exit 0
+fi
+
+echo "$staged" | while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    echo "[pe-governance] pre-commit: checking staged file '$f'"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass \
+        -File "$repo/governance/preflight.ps1" \
+        -Mode write-intent -Target "$f"
+    if [ $? -ne 0 ]; then
+        echo "[pe-governance] pre-commit: BLOCKED staged file '$f' (see the FAIL-CLOSED line above)"
+        exit 1
+    fi
+done || status=1
+
+if [ "$status" -ne 0 ]; then
+    echo "[pe-governance] pre-commit: COMMIT BLOCKED - bring the change record(s) and FILE_MAP/CURRENT_STATE up to date first"
+fi
+exit $status

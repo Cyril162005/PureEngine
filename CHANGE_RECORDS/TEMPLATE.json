@@ -1,0 +1,35 @@
+{
+  "$schema_note": "CHANGE_RECORDS schema (PE-GOV-001). Copy this file to CHANGE_RECORDS/<id>.json and fill every field. One JSON object per change id. States (status): PROPOSED, AUDITING, AWAITING_OWNER, AUTHORIZED, IN_PROGRESS, VERIFICATION, VERIFIED, FAILED, DEFERRED, REJECTED, SUPERSEDED. Rules: only the OWNER sets AUTHORIZED (an agent may not self-authorize; the owner's prompt naming the files counts and must be cited verbatim in authorization_ref); failed or unexecuted work may NEVER become VERIFIED; failed attempts are KEPT, never erased; superseded records are kept with status SUPERSEDED and a pointer to the replacement.",
+  "id": "PE-CHANGE-000",
+  "date_opened": "YYYY-MM-DD",
+  "date_closed": null,
+  "agent": "<agent/session name, e.g. PureEngine_main>",
+  "objective": "<one sentence: what this change achieves>",
+  "authorization_ref": "<verbatim citation of the owner authorization: prompt name + section, or null while status is PROPOSED/AWAITING_OWNER>",
+  "target_files": [
+    "path/relative/to/repo"
+  ],
+  "governing_documents": [
+    "FILE_MAP entry path + the FILE_MAP.json governing_documents line anchors for each target"
+  ],
+  "existing_behaviour": "<what the touched files do today, with file:line evidence>",
+  "intended_behaviour": "<what they will do after the change>",
+  "dependencies": ["<engine/test/asset dependencies affected>"],
+  "compatibility_risks": [
+    "<each risk of breaking an accepted interface, a frozen contract, or the 2026-12-02 compatibility law; write NONE only with the reasoning>"
+  ],
+  "expected_tests": [
+    "<exact ctest targets / commands that must pass after the change>"
+  ],
+  "rollback": "<exact commands to revert (pathspec checkout / revert commit); never reset/amend>",
+  "status": "PROPOSED",
+  "post_execution": {
+    "files_changed": [],
+    "verification_commands": [],
+    "results": [],
+    "failures": [],
+    "git_checkpoint": "<HEAD hash at verification time>",
+    "remaining_risks": [],
+    "final_status": "<VERIFIED|FAILED|DEFERRED|REJECTED|SUPERSEDED|IN_PROGRESS>"
+  }
+}

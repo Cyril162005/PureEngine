@@ -1,0 +1,71 @@
+{
+  "id": "PE-GOV-001D",
+  "date_opened": "2026-12-08",
+  "date_closed": "2026-12-09",
+  "agent": "PureEngine_main",
+  "objective": "Compare the recovered ruling (SOURCE_EXPORT_EXTRACT.md Section 1) against the ruling embedded in PROJECT_RULING.md and reconcile byte-for-byte; record the owner DRAW-clause decision of 2026-12-07 (ALL DRAW clauses = NOT PROVEN)",
+  "authorization_ref": "owner message PE-GOV-001D, 2026-12-07",
+  "target_files": [
+    "PROJECT_RULING.md",
+    "CURRENT_STATE.md",
+    "governance/owner_records/AMENDMENTS.md",
+    "CHANGE_RECORDS/PE-GOV-001D.json",
+    "FILE_MAP.json"
+  ],
+  "governing_documents": [
+    "governance/owner_records/SOURCE_EXPORT_EXTRACT.md (SHA-256 6bbc6f0d4ef0dc5c9d08b86459bd383898303847610bce117c2eb9ebe52f8236 - owner-copied from the session export; read-only for agents)",
+    "PROJECT_RULING.md (the embedded ruling under comparison)",
+    "governance/owner_records/AMENDMENTS.md (the amendment ledger)"
+  ],
+  "existing_behaviour": "PROJECT_RULING.md embeds the ruling extracted from RECOVERED_OWNER_RECORDS.md (3230 chars). The owner-copied extract's Section 1 block is expected at 3238 chars. The DRAW-clause decision was pending (CURRENT_STATE blocker 1).",
+  "intended_behaviour": "The embedded ruling matches the owner export extract byte-for-byte (or is replaced by the extract block exactly). The DRAW decision is recorded: ALL DRAW clauses = NOT PROVEN; no smoke-coverage substitution (no smoke row has a recorded PASS); revisit only after the owner runs the smoke and rows carry evidence.",
+  "dependencies": [
+    "governance/preflight.ps1"
+  ],
+  "compatibility_risks": [
+    "No engine src/, CMake, tests, smoke runs, mutations, or protected paths touched",
+    "PE-GOV-001/001C/001D all stay VERIFICATION; the owner sets VERIFIED"
+  ],
+  "expected_tests": [
+    "governance/preflight.ps1 -Mode write-intent -Target <each written path> (exit 0)",
+    "governance/preflight.ps1 -Mode read (exit 0)",
+    "git status --short -uall / diff --stat / diff --check reported"
+  ],
+  "rollback": "revert the four written files (all untracked) - delete PE-GOV-001D.json and restore the prior AMENDMENTS.md/CURRENT_STATE.md/PROJECT_RULING.md content; no git history touched",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "PROJECT_RULING.md",
+      "governance/owner_records/AMENDMENTS.md",
+      "CURRENT_STATE.md",
+      "CHANGE_RECORDS/PE-GOV-001D.json"
+    ],
+    "verification_commands": [
+      "SHA-256 of governance/owner_records/SOURCE_EXPORT_EXTRACT.md (owner-copied) == 6bbc6f0d4ef0dc5c9d08b86459bd383898303847610bce117c2eb9ebe52f8236 (VERIFIED match)",
+      "extract Section 1 block: 3238 chars, LF, SHA-256 c46760ae01c1c73d4b2ae25df709b933e3e93993fcf6f40e5f3e48f12230b8e2 (VERIFIED == expected)",
+      "byte compare embedded vs extract (before): 3231 vs 3238 chars, 8 diff hunks, 9 added / 3 removed lines",
+      "byte compare embedded vs extract (after replacement): IDENTICAL (3238 chars, SHA c46760ae...)",
+      "governance/preflight.ps1 -Mode write-intent -Target <5 paths> (all PASSED)",
+      "governance/preflight.ps1 -Mode read (exit 0)",
+      "git status --short -uall / diff --stat / diff --check (reported)"
+    ],
+    "results": [
+      "Comparison: extract SHA-256 matched the expected value exactly (6bbc6f0d...f8236); the extract Section 1 block matched the expected 3238 chars / c46760ae...30b8e2 exactly",
+      "Differences found (embedded 3231 vs extract 3238 chars): 1 leading blank line; the sentence \"It does **not** treat ...\" was UNWRAPPED to one line in the extract (was wrapped over two lines); typographic quotes (curly) in the extract vs straight quotes in the transcription; 7 additional interior blank lines. 8 hunks, 9 added / 3 removed lines",
+      "ACTION PER THE MISSION: the embedded ruling was REPLACED with the extract block exactly; post-replacement byte compare = IDENTICAL (3238 chars, SHA c46760ae01c1c73d4b2ae25df709b933e3e93993fcf6f40e5f3e48f12230b8e2)",
+      "SOURCE_EXPORT_EXTRACT.md NOT edited (read-only for agents)",
+      "DRAW decision recorded (owner, 2026-12-07): ALL DRAW clauses = NOT PROVEN; no smoke-coverage substitution; revisit only after the owner runs the smoke and rows carry evidence - recorded in AMENDMENTS.md and CURRENT_STATE.md (the blocker is now closed as decided-NOT PROVEN)",
+      "PE-GOV-001, PE-GOV-001C, PE-GOV-001D all left at VERIFICATION; the owner sets VERIFIED"
+    ],
+    "failures": [
+      "First comparison script searched for the closing fence with the language tag (```markdown) instead of the bare fence - script bug, fixed; no file affected",
+      "One Portable-shell-scanner rejection on an oversized here-string - split into smaller pieces; no files affected"
+    ],
+    "git_checkpoint": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+    "remaining_risks": [
+      "The curly-quote characters in the extract block are the owner export text - preserved byte-for-byte; any downstream tooling must read UTF-8",
+      "The DRAW clauses stay NOT PROVEN until the owner runs the smoke; the smoke execution itself still requires its own owner authorization"
+    ],
+    "final_status": "VERIFIED"
+  }
+}

@@ -1,0 +1,659 @@
+{
+  "$comment": "FILE_MAP \u2014 path -> governing documents. Indexed by PE-GOV-001 (2026-12-05). Directory-level entries first; individual files only where they differ from their directory. knowledge_status: VERIFIED = inspected at last_verified_revision; PARTIAL = partially inspected (regions); UNKNOWN = not inspected. Never mark VERIFIED without inspection. Protected entries are governed by owner rulings and are never written by agents.",
+  "last_updated": "2026-12-10",
+  "last_updated_by": "PE-AUTO-001",
+  "entries": [
+    {
+      "path": "src/",
+      "governing_documents": [
+        "AGENTS.md:14-32 (status and source of truth; build and verification)",
+        "AGENTS.md:41-71 (expected code structure, per-file boundaries)",
+        "Blueprint/PURE_ENGINE_V3.md (category map + acceptance tables)"
+      ],
+      "architectural_area": "engine",
+      "purpose": "The engine boundaries (renderer, scene, physics, input, audio, ...); the game and tools consume these",
+      "dependencies": [
+        "CMakeLists.txt (target wiring)",
+        "assets/ (runtime data)"
+      ],
+      "invariants": [
+        "v1.1 freeze guardrails (AGENTS.md:84-103): no ECS, no editor-in-engine, no networking, no mixer graph, no materials system",
+        "Engine work is engine-first; changes are additive and opt-in",
+        "Any change requires a CHANGE_RECORDS authorization covering the exact path"
+      ],
+      "associated_tests": [
+        "hostile_data_test",
+        "resources_test",
+        "core_link_probe",
+        "header_hygiene",
+        "math_test",
+        "time_test",
+        "seed_test",
+        "noise_test",
+        "tilemap_gen_test",
+        "fbm_test"
+      ],
+      "change_risk": "high",
+      "last_verified_revision": null,
+      "knowledge_status": "UNKNOWN"
+    },
+    {
+      "path": "src/scene_persist.cpp",
+      "governing_documents": [
+        "src/scene_persist.h:1-9 (the file contract header)",
+        "Blueprint/PURE_ENGINE_V3.md:6445-6464 (GEN-362 renderer API + helper amendment)",
+        "Blueprint/PURE_ENGINE_V3.md:6501-6560 (DOCS-362B: the meshRef writer contract - conditional 35th field)",
+        "Blueprint/pure_engine_v3_steps.json:4007-4011 (Step 362 record)"
+      ],
+      "architectural_area": "engine/persistence",
+      "purpose": "Scene save/load bodies (v1/v2 formats), manager persistence, the meshRef/meshFiles loader validation (:274-286 meshfile table, :400-405 meshRef parse, :427-447 post-parse validation, :408 strict shape check)",
+      "dependencies": [
+        "scene.h",
+        "scene_persist.h",
+        "mesh3d_obj.h",
+        "tilemap.h (loadTilemap)"
+      ],
+      "invariants": [
+        "Writer contract (DOCS-362B): meshRef==0 -> 34-field/33-comma row; meshRef!=0 -> 35-field/34-comma row",
+        "Loader strict shape check :408 accepts exactly 14/34/35 fields",
+        "P2 byte-identity baseline: 474 bytes, SHA-256 8412053cbc2440c3bc01559c63ca36780e3170942589891d3026f74974f57bf3 (from commit 23cd07a)"
+      ],
+      "associated_tests": [
+        "hostile_data_test (P-CHAIN, P-ASSIGN, P-REJECT, P2/PIN B/B2/B3, malformed-atomicity)",
+        "LevelPipelineConsumer (adversarial cases)",
+        "fbm_test (tilemap load paths)"
+      ],
+      "change_risk": "high",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/scene_mesh_attach.h",
+      "governing_documents": [
+        "Blueprint/PURE_ENGINE_V3.md:6455-6462 (the shared stage-and-attach helper)",
+        "Blueprint/PURE_ENGINE_V3.md:6540-6548 (the pin census + GL caveat)"
+      ],
+      "architectural_area": "engine/persistence",
+      "purpose": "Staged-commit mesh attachment: stageMeshAttach (load+validate+candidate), commitMeshAttach (noexcept swap), attachSceneMeshesForReload/ForMeshAssign; the production path used by scene_reload, meshassign and the tests",
+      "dependencies": [
+        "renderer.h",
+        "scene.h",
+        "mesh3d_obj.h"
+      ],
+      "invariants": [
+        "Atomic staging: all fallible ops in staging; commit is noexcept moves only (:9-13 header contract)",
+        "Duplicate meshfile rejection at :83 (hasDuplicateMeshFiles); OBJ load rejection :92-97 (NOT PROVEN - bool interface); conflict scan :140-143",
+        "Scene-owned range assigned only in commit (:175)"
+      ],
+      "associated_tests": [
+        "hostile_data_test (P-COLL, P-RELOAD, P-DUP, P-REJECT, P-SHRINK, P-CONFLICT, P-ASSIGN)"
+      ],
+      "change_risk": "high",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/renderer.h",
+      "governing_documents": [
+        "Blueprint/PURE_ENGINE_V3.md (Render category, ACCEPTED 341 with limits L1-L8)",
+        "Blueprint/PURE_ENGINE_V3.md:6445-6453 (Step 362 mesh-registry API amendment)"
+      ],
+      "architectural_area": "engine/render",
+      "purpose": "Rendering boundary: 2D drawWorld, 3D debug mesh path, mesh registry + scene-owned range (:751-798), texture registry, font/HUD",
+      "dependencies": [
+        "shader.h",
+        "lighting.h",
+        "resources.h",
+        "entity.h",
+        "math/"
+      ],
+      "invariants": [
+        "CRLF line endings (mixed with LF historically - edit tools must not rewrite endings)",
+        "registerMesh refuses scene-owned ids (:758-767); attachSceneMeshes is the only range commit (:792-798)",
+        "F-04 assert: entities.size() == colliding.size() every drawWorld call"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkDraw2DContract PINs 1-8, mesh registry/occlusion/depth/leak checks)",
+        "resources_test"
+      ],
+      "change_risk": "high",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "src/main.cpp",
+      "governing_documents": [
+        "AGENTS.md:41-45 (orchestration and game loop boundary)",
+        "Blueprint/PURE_ENGINE_V3.md:6458-6459 (scene_reload and meshassign use the shared helper)"
+      ],
+      "architectural_area": "game/arcade",
+      "purpose": "Game loop + console command registrations (entities :1037, reset :1040, meshid :1307, meshassign :1344, scene_dump :1481, scene_reload :1487, tilemap :1516, textures :1578)",
+      "dependencies": [
+        "engine headers",
+        "scene_persist.cpp (load/save)",
+        "scene_mesh_attach.h",
+        "assets/ (prefabs, hostile_default.txt)"
+      ],
+      "invariants": [
+        "The only file-driven scene load route: savedata/scene_dump.txt via scene_reload (:1489)",
+        "Console '_' charset support is the FIX-362-CONSOLE contract (1323823)"
+      ],
+      "associated_tests": [
+        "hostile_data_test (dropcam/checkDropCamFit parse main.cpp source)",
+        "LevelPipelineConsumer"
+      ],
+      "change_risk": "high",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "src/console.h",
+      "governing_documents": [
+        "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"
+      ],
+      "architectural_area": "engine/console",
+      "purpose": "Debug console boundary: feedKey charset, command registry, history",
+      "dependencies": [
+        "events.h (console events)"
+      ],
+      "invariants": [
+        "Charset must accept '_' (shifted MINUS) since FIX-362-CONSOLE - the underscore commands depend on it"
+      ],
+      "associated_tests": [
+        "hostile_data_test (console checks)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": null,
+      "knowledge_status": "UNKNOWN"
+    },
+    {
+      "path": "tests/",
+      "governing_documents": [
+        "AGENTS.md:21-32 (build and verification: ctest gates)",
+        "Blueprint/PURE_ENGINE_V3.md (per-category pin records with mutation evidence)"
+      ],
+      "architectural_area": "tests",
+      "purpose": "Automated verification (ctest targets registered in CMakeLists.txt)",
+      "dependencies": [
+        "../src/ (engine under test)",
+        "../assets/ (fixtures)"
+      ],
+      "invariants": [
+        "ctest 12/12 is the standing gate",
+        "Mutation protocol: restore by pathspec, REBUILD, verify src/ diff empty (FINDINGS 59 lesson)",
+        "Tests are never weakened to pass; survivors are findings, not failures to hide"
+      ],
+      "associated_tests": [],
+      "change_risk": "medium",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "tests/hostile_data_test.cpp",
+      "governing_documents": [
+        "Blueprint/PURE_ENGINE_V3.md:6466-6477 (the 13 pin labels, GEN-362)",
+        "Blueprint/PURE_ENGINE_V3.md:6540-6548 (the DOCS-362B pin census)",
+        "Blueprint/PURE_ENGINE_V3.md:6510-6538 (DOCS-362B corrections: which pins were placeholders when)"
+      ],
+      "architectural_area": "tests",
+      "purpose": "The main behavior suite (persistence pins P1-P4/B/B2/B3, mesh pins P-CHAIN/P-COLL/P-RELOAD/P-DUP/P-ASSIGN/P-REJECT/P-SHRINK/P-STARTUP/P-CONFLICT/path-safety, P-COMMIT stub :~11895, render PINs 1-8, physics/audio/input checks)",
+      "dependencies": [
+        "../src/*",
+        "../assets/* (mesh fixtures, hostile_default)"
+      ],
+      "invariants": [
+        "P-COMMIT stays a stub until the owner defers/authorizes it (362-M/362-D rulings)",
+        "The repaired mesh pins (TEST-362C/TEST-362D) are the mutation evidence base for M1-M13"
+      ],
+      "associated_tests": [],
+      "change_risk": "medium",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "consumers/",
+      "governing_documents": [
+        "Blueprint/PURE_ENGINE_V3.md (Phase Tools consumer rules, Step 284: consumers read engine APIs, engine src/ read-only during consumer steps)",
+        "Blueprint/pure_engine_v3_steps.json (Track records: the consumer adversarial cases)"
+      ],
+      "architectural_area": "consumers",
+      "purpose": "Level-pipeline consumer (LevelPipelineConsumer target): exercises the engine as a downstream user",
+      "dependencies": [
+        "../src/scene_persist.cpp (linked)",
+        "../src/entity.h",
+        "../src/prefab.h",
+        "../src/scene.h"
+      ],
+      "invariants": [
+        "Consumer steps never fix the engine inside a consumer step (findings only)"
+      ],
+      "associated_tests": [
+        "LevelPipelineConsumer (ctest)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "consumers/level_pipeline/consumer.cpp",
+      "governing_documents": [
+        "Blueprint/PURE_ENGINE_V3.md:6540-6541 (the consumer missing-OBJ case in the pin census)",
+        "Blueprint/pure_engine_v3_steps.json:4007-4011 (Step 362: consumer adversarial case)"
+      ],
+      "architectural_area": "consumers",
+      "purpose": "Adversarial persistence cases (missing tilemap :810-814, missing meshfile :816-824 writer-derived fixture), round-trips, manager persistence",
+      "dependencies": [
+        "scene_persist.cpp",
+        "prefab.h",
+        "scene.h"
+      ],
+      "invariants": [
+        "The missing-mesh case (case 10) must stay writer-derived (TEST-362D R3) so the loader OBJ check is the rejector"
+      ],
+      "associated_tests": [
+        "LevelPipelineConsumer"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "tools/",
+      "governing_documents": [
+        "AGENTS.md:84-103 (the editor/tool amendments: a tool is a CONSUMER of the frozen engine, Step 284)",
+        "Blueprint/PURE_ENGINE_V3.md (Phase Tools rules)"
+      ],
+      "architectural_area": "tools",
+      "purpose": "Editor/tools phase output (own targets; engine src/ read-only during Tools steps)",
+      "dependencies": [
+        "../src/ (documented APIs only)"
+      ],
+      "invariants": [
+        "Engine src/ is read-only during any Tools step; findings logged, one class each"
+      ],
+      "associated_tests": [
+        "PureEditor0 (ctest --selftest)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": null,
+      "knowledge_status": "UNKNOWN"
+    },
+    {
+      "path": "tools/editor0/FINDINGS.md",
+      "governing_documents": [
+        "Itself (the numbered findings ledger; entries 59-83 cited across the tracker)"
+      ],
+      "architectural_area": "docs/findings",
+      "purpose": "Process and technical findings ledger (entry 80 fbm smoke, 82 CMake +24 lesson, 83 console charset)",
+      "dependencies": [],
+      "invariants": [
+        "Entries are appended, never rewritten; the entry number sequence is authoritative"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "Blueprint/",
+      "governing_documents": [
+        "AGENTS.md:14-19 (status and source of truth: source and build output are authoritative; trackers are hints)",
+        "Blueprint/PURE_ENGINE_V3.md:1-12 (the V3 rule)"
+      ],
+      "architectural_area": "docs/trackers",
+      "purpose": "The planning records: V3 (category map/amendments), the step ledger JSON, the session board, the smoke checklist",
+      "dependencies": [],
+      "invariants": [
+        "Edit tool only for docs; scan U+FFFD; SESSION_BOARD mojibake left alone (AGENTS.md unattended protocol)",
+        "Size guard (Step 287): no tracked doc grows >2x in one step; no shell appends to tracked files",
+        "Human-only decisions: opening a version/phase, scope, visual confirmations, frozen contracts"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "Blueprint/PURE_ENGINE_V3.md",
+      "governing_documents": [
+        "Itself (the category map + amendments; the STEP-362 AMENDMENT at :6492-6584)"
+      ],
+      "architectural_area": "docs/trackers",
+      "purpose": "V3 continuation record: goals, category map, acceptance tables, amendments (append-only history blocks kept)",
+      "dependencies": [],
+      "invariants": [
+        "Amendments correct by dated blocks; history is never edited or deleted (the DOCS-362B pattern)"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "Blueprint/pure_engine_v3_steps.json",
+      "governing_documents": [
+        "Itself (the step ledger; Steps 35+; no duplicate ids)"
+      ],
+      "architectural_area": "docs/trackers",
+      "purpose": "The step-by-step tracker (definition_of_done, notes, commit per step)",
+      "dependencies": [],
+      "invariants": [
+        "JSON must parse; no duplicate step ids; edits via the edit tool only"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "Blueprint/SESSION_BOARD.md",
+      "governing_documents": [
+        "Itself (per-session rows; line 3 the claims rule)"
+      ],
+      "architectural_area": "docs/trackers",
+      "purpose": "Per-session work log rows + the DOCS-362B amendment block (:9-27)",
+      "dependencies": [],
+      "invariants": [
+        "Known mojibake (U+FFFD bytes) is left alone; never appended via shell redirection (Step 287)"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "Blueprint/SMOKE_TEST.md",
+      "governing_documents": [
+        "Itself (the manual checklist; sections 1-7)"
+      ],
+      "architectural_area": "docs/verification",
+      "purpose": "The manual human-verification checklist (release gate); sections 1-7 with HUMAN-ONLY marks",
+      "dependencies": [],
+      "invariants": [
+        "An item not performed is UNVERIFIED - never claimed (:107-109)"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "AGENTS.md",
+      "governing_documents": [
+        "Itself (the standing orders; the unattended phase protocol Step 285; the size guard Step 287; human-only decisions)"
+      ],
+      "architectural_area": "docs/governance",
+      "purpose": "Binding agent orders for this repository",
+      "dependencies": [],
+      "invariants": [
+        "Standing orders change only by owner decision; additions must preserve every existing clause"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "README.md",
+      "governing_documents": [
+        "AGENTS.md (docs are pointers; source/build output are authoritative)"
+      ],
+      "architectural_area": "docs",
+      "purpose": "Public readme: requirements, build, run, packaging, repository layout, status",
+      "dependencies": [],
+      "invariants": [
+        "Docs-commit balance markers (the L27 convention) maintained by docs steps"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": null,
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "CMakeLists.txt",
+      "governing_documents": [
+        "AGENTS.md:33-40 (project conventions; dependencies fetched here)",
+        "Blueprint/PURE_ENGINE_V3.md:6569-6576 (THE CMAKE DEVIATION: the GEN-362 +24 is NOT ratified; owner decision open)"
+      ],
+      "architectural_area": "build",
+      "purpose": "All target/dependency wiring (11 targets; test registration)",
+      "dependencies": [
+        "src/",
+        "tests/",
+        "consumers/",
+        "tools/"
+      ],
+      "invariants": [
+        "Any CMakeLists.txt change must appear in the authorized write list (FINDINGS entry 82 lesson)",
+        "Build-system files must be in the authorization; deviations are disclosed, never silent"
+      ],
+      "associated_tests": [
+        "core_link_probe",
+        "header_hygiene"
+      ],
+      "change_risk": "high",
+      "last_verified_revision": null,
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "assets/",
+      "governing_documents": [
+        "AGENTS.md:33-40 (asset-generation scripts produce committed assets; respected if an asset change is involved)"
+      ],
+      "architectural_area": "assets",
+      "purpose": "Committed runtime data (textures, shaders, prefabs, hostile_default.txt, mesh OBJs)",
+      "dependencies": [],
+      "invariants": [
+        "assets/hostile_default.txt is PROTECTED (owner-modified, never touched by agents)"
+      ],
+      "associated_tests": [
+        "resources_test",
+        "hostile_data_test (fixture loads)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": null,
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "assets/hostile_default.txt",
+      "governing_documents": [
+        "Owner-protected entry (AGENTS.md preflight lists it as the expected standing modification)"
+      ],
+      "architectural_area": "assets",
+      "purpose": "Hostile defaults config (owner-modified in the working tree; standing modification)",
+      "dependencies": [],
+      "invariants": [
+        "PROTECTED: never staged, committed, cleaned, checked out, or written by an agent"
+      ],
+      "associated_tests": [
+        "hostile_data_test (loads the config)"
+      ],
+      "change_risk": "high",
+      "last_verified_revision": null,
+      "knowledge_status": "UNKNOWN"
+    },
+    {
+      "path": "Testing/",
+      "governing_documents": [
+        "Owner-protected entry (untracked; CTest temp + smoke harness copies)"
+      ],
+      "architectural_area": "evidence",
+      "purpose": "CTest temp state + HarnessA/HarnessB.txt smoke-run artifacts (scene=smoke_row2 / smoke_row7_missing)",
+      "dependencies": [],
+      "invariants": [
+        "PROTECTED: never staged, cleaned, or written by an agent"
+      ],
+      "associated_tests": [],
+      "change_risk": "high",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "agent_evidence/",
+      "governing_documents": [
+        "Owner-protected entry (git-excluded via .git/info/exclude:51)"
+      ],
+      "architectural_area": "evidence",
+      "purpose": "Owner-captured evidence (5 files: HarnessA/B, row7_before/after, scene_dump_row6_reset)",
+      "dependencies": [],
+      "invariants": [
+        "PROTECTED: hash-verified across every step; never modified, staged, or committed"
+      ],
+      "associated_tests": [],
+      "change_risk": "high",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": ".opencode/",
+      "governing_documents": [
+        "CHANGE_RECORDS/PE-GOV-001.json (created by, and governed by, the PE-GOV-001 authorization)",
+        "AGENTS.md (Mandatory governance preflight section: the OpenCode enforcement clause)",
+        "https://opencode.ai/docs/build/plugins (the plugin layout contract)"
+      ],
+      "architectural_area": "governance/enforcement",
+      "purpose": "OpenCode project-local enforcement: the pe-governance plugin (permission-evaluate hard gate + after-tool record keeper) and the pureengine-preflight skill",
+      "dependencies": [
+        "governance/preflight.ps1",
+        "CHANGE_RECORDS/",
+        "FILE_MAP.json"
+      ],
+      "invariants": [
+        "The plugin only DENIES (fails closed); it never widens permissions",
+        "The skill points at the same records; the ruling text lives only in PROJECT_RULING.md",
+        "Plugins under .opencode/plugins/ load automatically; removing/disabling the plugin removes the enforcement (documented limitation)"
+      ],
+      "associated_tests": [
+        "governance/preflight.ps1 write-intent (the hook delegates to it)",
+        "V5 live-hook test"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "PROJECT_RULING.md",
+      "governing_documents": [
+        "Itself (the rulings of record; the amendment protocol inside)"
+      ],
+      "architectural_area": "governance",
+      "purpose": "Owner rulings of record; amended only by a later dated ruling; missing text marked MISSING_OWNER_TEXT, never reconstructed",
+      "dependencies": [],
+      "invariants": [
+        "Owner text is appended verbatim only; agents never reword, summarize, or infer rulings"
+      ],
+      "associated_tests": [
+        "governance/preflight.ps1 -Mode read"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "CURRENT_STATE.md",
+      "governing_documents": [
+        "Itself (the live pointer contract documented inside)",
+        "governance/preflight.ps1 check 7 (the recorded HEAD must match git)"
+      ],
+      "architectural_area": "governance",
+      "purpose": "Live state pointer: HEAD, origin/main, working-tree entries, next authorized task, blockers, pointers into the standing records",
+      "dependencies": [
+        "git"
+      ],
+      "invariants": [
+        "No step history; the HEAD must match git at every write-intent check; updated at the end of every authorized task"
+      ],
+      "associated_tests": [
+        "governance/preflight.ps1 (both modes)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "FILE_MAP.json",
+      "governing_documents": [
+        "Itself (the entry schema documented in the $comment; the knowledge_status rules)"
+      ],
+      "architectural_area": "governance",
+      "purpose": "Path -> governing-documents index; the preflight resolves every write target through it",
+      "dependencies": [],
+      "invariants": [
+        "Never mark a file VERIFIED unless inspected; new paths must be added before any change to them (the gate enforces this, including for this file)"
+      ],
+      "associated_tests": [
+        "governance/preflight.ps1 (both modes)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "governance/",
+      "governing_documents": [
+        "PROJECT_RULING.md (the rulings of record)",
+        "CURRENT_STATE.md (the live state pointer)",
+        "CHANGE_RECORDS/TEMPLATE.json (the change-record schema)"
+      ],
+      "architectural_area": "governance",
+      "purpose": "PE-GOV-001 governance tooling: preflight.ps1, hooks/, and the enforcement plugin wiring",
+      "dependencies": [
+        "PROJECT_RULING.md",
+        "CURRENT_STATE.md",
+        "FILE_MAP.json",
+        "CHANGE_RECORDS/"
+      ],
+      "invariants": [
+        "preflight.ps1 write-intent FAILS CLOSED (exit 2) on any missing record, unknown target, unauthorized change, or HEAD mismatch",
+        "Only the owner sets AUTHORIZED on a change record"
+      ],
+      "associated_tests": [
+        "governance/preflight.ps1 -Mode read (V1/V2 validations)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "CHANGE_RECORDS/",
+      "governing_documents": [
+        "CHANGE_RECORDS/TEMPLATE.json (the schema and the state machine)"
+      ],
+      "architectural_area": "governance",
+      "purpose": "Per-change authorization + execution + verification records (one JSON per change id)",
+      "dependencies": [
+        "FILE_MAP.json",
+        "CURRENT_STATE.md"
+      ],
+      "invariants": [
+        "States: PROPOSED, AUDITING, AWAITING_OWNER, AUTHORIZED, IN_PROGRESS, VERIFICATION, VERIFIED, FAILED, DEFERRED, REJECTED, SUPERSEDED",
+        "Failed or unexecuted work may never become VERIFIED; failed attempts are kept, never erased",
+        "Only the owner sets AUTHORIZED (an owner prompt naming the files counts; the record cites it as authorization_ref)"
+      ],
+      "associated_tests": [
+        "governance/preflight.ps1 write-intent checks"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "savedata/",
+      "governing_documents": [
+        "AGENTS.md (runtime output; may be created/updated during testing; not source code)"
+      ],
+      "architectural_area": "runtime-output",
+      "purpose": "Runtime-written scene dumps/saves (scene_dump.txt, sample scenes, benches)",
+      "dependencies": [
+        "src/main.cpp (scene_dump writes savedata/scene_dump.txt)"
+      ],
+      "invariants": [
+        "Not source code; disposable; never committed"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "knowledge_status": "PARTIAL"
+    }
+  ]
+}

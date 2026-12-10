@@ -1,0 +1,58 @@
+{
+  "id": "PE-AUTO-001",
+  "date_opened": "2026-12-10",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Autonomous: (1) gate evidence + repair (decide H1/H2/H3 for the silent CONTROL allow with invocation logging; fail closed on empty targets; canonicalize paths), (2) prove enforcement with a 7-case positive-control matrix, (3) governance commit (staged-blob verified, explicit paths, no push), (4) ONE bounded Resource slice (additive reason-code surface in src/resources.h) with per-reason tests + mutations, (5) handoff report",
+  "authorization_ref": "owner message PE-AUTO-001, 2026-12-10 ('This message is the owner's authorization of the Phase 4 card (Ruling 2026-12-02 \u00a77.2)'); phases in order; checkpoint after each phase",
+  "target_files": [
+    "PROJECT_RULING.md",
+    "CURRENT_STATE.md",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-001.json",
+    "CHANGE_RECORDS/PE-GOV-001.json",
+    "CHANGE_RECORDS/PE-GOV-001C.json",
+    "CHANGE_RECORDS/PE-GOV-001D.json",
+    ".opencode/plugins/pe-governance/index.ts",
+    "governance/logs/gate.log",
+    "governance/owner_records/AMENDMENTS.md",
+    "src/resources.h",
+    "src/mesh3d_obj.cpp",
+    "src/mesh3d_obj.h",
+    "tests/hostile_data_test.cpp"
+  ],
+  "governing_documents": [
+    "PROJECT_RULING.md (2026-12-02 ruling: compatibility law; \u00a75 Resource priority; \u00a77.2 first bounded step)",
+    "AGENTS.md (standing orders + mandatory preflight)",
+    "FILE_MAP.json entries for every target"
+  ],
+  "existing_behaviour": "Gate: the permission-evaluate hook denied writes on 2026-12-08 but a CONTROL write was silently allowed on 2026-12-09 (PE-GOV-001E CRITICAL). Resource: src/resources.h ~:47-51 returns bare false/0 without a failure-reason surface (to be verified by reading).",
+  "intended_behaviour": "Gate: every write-capable edit/write action is evaluated; empty/unparseable targets fail closed; paths canonicalized; invocation logged to governance/logs/gate.log. Resource: an additive reason-code out-param beside the unchanged bool API, with one test per real failure reason and per-reason mutation evidence.",
+  "dependencies": [
+    "git",
+    "PowerShell",
+    "ctest",
+    "node/child_process (the hook spawn)"
+  ],
+  "compatibility_risks": [
+    "Existing bool/0 loader signatures unchanged; every current caller compiles identically",
+    "No CMakeLists.txt edits; no new dependencies; no push; no reset",
+    "Protected paths (assets/hostile_default.txt, Testing/, agent_evidence/, .kilo/) never written/staged/probed",
+    "PureEngine.exe never relinked (smoke baseline hash); test targets only"
+  ],
+  "expected_tests": [
+    "Phase 2 matrix (7 cases) with gate.log lines",
+    "Phase 4: build of the affected test target(s) exit 0; full ctest green; one mutation per reason (named assert fires); git diff --stat -- src/ shows only the intended change"
+  ],
+  "rollback": "Phase 1/2/3 outputs are untracked or working-tree edits: revert by pathspec/delete; Phase 4: restore src/resources.h + tests by pathspec (mutation restores by pathspec); the commit is local-only (revert commit if ever needed); never reset/amend/push",
+  "status": "AUTHORIZED",
+  "post_execution": {
+    "files_changed": [],
+    "verification_commands": [],
+    "results": [],
+    "failures": [],
+    "git_checkpoint": null,
+    "remaining_risks": [],
+    "final_status": "IN_PROGRESS"
+  }
+}

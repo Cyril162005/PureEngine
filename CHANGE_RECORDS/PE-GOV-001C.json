@@ -1,0 +1,79 @@
+{
+  "id": "PE-GOV-001C",
+  "date_opened": "2026-12-07",
+  "date_closed": "2026-12-09",
+  "agent": "PureEngine_main",
+  "objective": "Record recovery from the owner-attached OpenCode session export (pureengine_recovered_owner_records.md, ends 2026-12-06): ruling Section 1 byte-for-byte, archive copy + SHA, smoke-status corrections (WITHDRAWN 8/8 claims), the A5 card amendment, the M1-M13/M14 list, the CMake +24 status, the multi-channel lesson",
+  "authorization_ref": "owner message PE-GOV-001C, 2026-12-07 (plus the owner follow-up on the same date: A5 = EVIDENCE_RECOVERED / OWNER_CONFIRMATION_REQUIRED, not OWNER_APPROVED; CMake = option (b) CONFLICTED / OWNER DECISION REQUIRED - the November 8 ratification is NOT re-affirmed on the owner's behalf) | CONTINUATION: owner message PE-GOV-001C CONTINUE, 2026-12-07 - all content inline (no attachment exists; the export was an advisor-chat artifact); archive as governance/owner_records/RECOVERED_OWNER_RECORDS.md with provenance \"owner-pasted into OpenCode 2026-12-07; advisor-channel transcription from session export\"; D1 A5 OWNER_APPROVED; D2 CMake +24 RATIFIED/CLOSED.",
+  "target_files": [
+    "PROJECT_RULING.md",
+    "CURRENT_STATE.md",
+    "CHANGE_RECORDS/PE-GOV-001.json",
+    "CHANGE_RECORDS/PE-GOV-001C.json",
+    "FILE_MAP.json",
+    "governance/owner_records/pureengine_recovered_owner_records.md",
+    "governance/owner_records/AMENDMENTS.md",
+    "governance/owner_records/RECOVERED_OWNER_RECORDS.md"
+  ],
+  "governing_documents": [
+    "PROJECT_RULING.md (amendment protocol: owner text appended verbatim only)",
+    "FILE_MAP.json entries: governance/, CURRENT_STATE.md, PROJECT_RULING.md",
+    "AGENTS.md (Mandatory governance preflight)"
+  ],
+  "existing_behaviour": "PROJECT_RULING.md carries the MISSING_OWNER_TEXT stub (no ruling text ever provided to agents). No owner_records/ directory exists. CURRENT_STATE.md blockers 1-8 and CHANGE_RECORDS/PE-GOV-001.json (VERIFICATION) are as left by PE-GOV-001.",
+  "intended_behaviour": "Recovery of the owner records from the attached export. EXECUTION STATUS: the attachment DID NOT REACH the agent (searched repo root, governance/, temp, Downloads/Desktop/Documents, opencode storage) - the export-dependent items are BLOCKED, not reconstructed. Executed from the owner message alone: this registration; governance/owner_records/AMENDMENTS.md (A5 = EVIDENCE_RECOVERED/OWNER_CONFIRMATION_REQUIRED; smoke-status corrections incl. WITHDRAWN '8/8 PASS (owner-run)' claims; CMake = option (b) CONFLICTED/OWNER DECISION REQUIRED; the multi-channel lesson); CURRENT_STATE.md blocker updates; the channel-lesson finding in PE-GOV-001.json. PROJECT_RULING.md left UNTOUCHED (stub stays - no reconstruction).",
+  "dependencies": [
+    "the missing attachment (BLOCKER)",
+    "governance/preflight.ps1"
+  ],
+  "compatibility_risks": [
+    "No engine src/, CMake, tests, smoke, mutations, Blueprint docs, or Step 362 acceptance touched",
+    "PE-GOV-001 stays VERIFICATION; nothing is set VERIFIED by this record",
+    "No row is marked PASS; no A5 owner approval is implied"
+  ],
+  "expected_tests": [
+    "governance/preflight.ps1 -Mode write-intent -Target <each written path> (exit 0 under this record)",
+    "governance/preflight.ps1 -Mode read (exit 0)",
+    "git status --short / diff --stat / diff --check reported; protected + evidence hashes unchanged"
+  ],
+  "rollback": "delete the untracked governance/owner_records/ additions and revert the three touched records (all untracked except none tracked; no git history touched)",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "governance/owner_records/RECOVERED_OWNER_RECORDS.md",
+      "governance/owner_records/AMENDMENTS.md",
+      "PROJECT_RULING.md",
+      "CURRENT_STATE.md",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-GOV-001C.json"
+    ],
+    "verification_commands": [
+      "governance/preflight.ps1 -Mode write-intent -Target governance/owner_records/RECOVERED_OWNER_RECORDS.md (exit 0)",
+      "governance/preflight.ps1 -Mode write-intent -Target PROJECT_RULING.md / AMENDMENTS.md / CURRENT_STATE.md / FILE_MAP.json / CHANGE_RECORDS/PE-GOV-001C.json (all PASSED)",
+      "governance/preflight.ps1 -Mode write-intent -Target FILE_MAP.json (first FAILED-CLOSED: no self-entry; self-entry added; then exit 0)",
+      "governance/preflight.ps1 -Mode read (final: exit 0)",
+      "git status --short / diff --stat / diff --check (reported)",
+      "SHA-256 of the archived block recorded in AMENDMENTS.md"
+    ],
+    "results": [
+      "ARCHIVE: governance/owner_records/RECOVERED_OWNER_RECORDS.md = the owner inline block verbatim (OWNER DECISIONS D1/D2 + Sections 1-4); SHA-256 EBBE9FFAE53B496DAA637FBF595A4621513D05D9CF748BF29B4F873B97E55177; provenance = owner-pasted into OpenCode 2026-12-07, advisor-channel transcription; NOT claimed as the original export file",
+      "RULING: PROJECT_RULING.md MISSING_OWNER_TEXT stub REPLACED - Section 1 byte-for-byte (3230 chars, all 8 sections, extracted mechanically from the archive), provenance + the not-verbatim advisor-copies note + the Section-5-is-a-priority note",
+      "D1: A5 = OWNER_APPROVED recorded (field 11 halfExtents.z 0.0000 -> 0.4000 both harnesses; parentIndex -1; the exact corrected entity-0 line recorded; P2 stays separate)",
+      "D2: CMake +24 = RATIFIED / CLOSED recorded (2026-11-08 ratification re-affirmed; later OPEN listings = advisor prompt errors; CMakeLists.txt untouched)",
+      "M-LIST: M1-M13 recorded from recovered Section 3 (owner-authored replacement, msg 7454, 2026-12-03); M14 EXCLUDED / NOT PROVEN; no P-COMMIT authored",
+      "SMOKE: acceptance rule (8/8 PASS; any FAIL/NOT TRIED blocks; rows 2+5 NOT WAIVABLE), execution status (1 PARTIAL, 7 PARTIAL, 2-6+8 NOT TRIED, no row PASS, owner stopped testing), WITHDRAWN owner-run-8/8 claims, run order, and both A5-applied harnesses recorded; no smoke run performed; no row marked PASS",
+      "CHANNEL LESSON recorded in AMENDMENTS.md, PE-GOV-001.json and CURRENT_STATE.md"
+    ],
+    "failures": [
+      "First attempt at the self-referential FILE_MAP write was FAIL-CLOSED by the gate (no self-entry) - correct behavior; self-entry added, then PASSED",
+      "A portable-shell scanner rejected one oversized here-string command - split into smaller pieces; no files affected"
+    ],
+    "git_checkpoint": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+    "remaining_risks": [
+      "The archived block is an advisor-channel TRANSCRIPTION, not the original export file (owner-instructed provenance)",
+      "The smoke run remains unauthorized; rows 2 and 5 are NOT WAIVABLE under the acceptance rule",
+      "P-COMMIT/M14 stay EXCLUDED; headless GL stays NOT PROVEN; the DRAW-clause decision stays pending"
+    ],
+    "final_status": "VERIFIED"
+  }
+}

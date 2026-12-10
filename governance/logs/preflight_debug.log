@@ -1,0 +1,13 @@
+2026-12-10T02:46:03.2042260+00:00 preflight: mode=write-intent target=[.opencode/plugins/pe-governance/index.ts] entries=31 cwd=D:\PureEngine ps=5.1.22621.963 pid=9540
+2026-12-10T03:00:14.5884653+00:00 preflight: mode=write-intent target=[governance/preflight.ps1] entries=31 cwd=D:\PureEngine ps=5.1.22621.963 pid=11440
+2026-12-10T03:10:02.8688680+00:00 preflight: mode=write-intent target=[governance/preflight.ps1] entries=31 cwd=D:\PureEngine ps=5.1.22621.963 pid=11576
+2026-12-10T03:57:58.6375876+00:00 preflight: mode=write-intent target=[scratch/control_001E.txt] entries=31 cwd=D:\PureEngine ps=5.1.22621.963 pid=7128
+2026-12-10T03:57:59.1110375+00:00 preflight: lookup RESULT: NO MATCH for [scratch\control_001E.txt]
+2026-12-10T04:26:31.1642406+00:00 preflight: mode=write-intent target=[scratch/control_001E.txt] entries=31 cwd=D:\PureEngine ps=5.1.22621.963 pid=12104
+2026-12-10T04:26:34.3717874+00:00 preflight: lookup RESULT: NO MATCH for [scratch\control_001E.txt]
+2026-12-10T05:01:51.8336915+00:00 preflight: mode=write-intent target=[scratch/control_001E.txt] entries=31 cwd=D:\PureEngine ps=5.1.22621.963 pid=2836
+2026-12-10T05:01:53.4439715+00:00 preflight: lookup RESULT: NO MATCH for [scratch\control_001E.txt]
+2026-12-10T06:14:40.3858829+00:00 preflight: mode=write-intent target=[CURRENT_STATE.md] entries=31 cwd=D:\PureEngine ps=5.1.22621.963 pid=5568
+2026-12-10T06:14:41.4837266+00:00 preflight: lookup RESULT: matched [CURRENT_STATE.md] status=[VERIFIED]
+2026-12-10T06:50:53.2281144+00:00 preflight: mode=write-intent target=[CURRENT_STATE.md] entries=31 cwd=D:\PureEngine ps=5.1.22621.963 pid=1828
+2026-12-10T06:50:54.1828245+00:00 preflight: lookup RESULT: matched [CURRENT_STATE.md] status=[VERIFIED]

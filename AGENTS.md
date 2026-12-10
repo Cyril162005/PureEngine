@@ -167,3 +167,31 @@ New capabilities land only as additive, opt-in, engine-pure steps with honest ve
   frozen contracts, any change to these standing orders, and any
   credential or remote change.
 
+## Mandatory governance preflight (PE-GOV-001, 2026-12-05 — binding on all sessions)
+
+Every agent follows this loop; `governance/preflight.ps1` enforces it in
+write-intent mode (fails closed, exit 2):
+
+READ PROJECT_RULING.md + CURRENT_STATE.md -> look up each target in
+FILE_MAP.json -> read its governing docs (a target with knowledge_status
+UNKNOWN must be documented first) -> register a change record in
+CHANGE_RECORDS/ -> obtain owner authorization (only the owner sets
+AUTHORIZED; an agent may not self-authorize) -> modify only the record's
+target_files -> verify -> update the same record, FILE_MAP.json, and
+CURRENT_STATE.md. The next agent starts by reading these.
+
+- `governance/preflight.ps1 -Mode read` is always allowed.
+- `-Mode write-intent -Target <path>` fails closed on: missing required
+  records, an unparseable FILE_MAP.json, an unmapped or UNKNOWN target, no
+  AUTHORIZED/IN_PROGRESS change record covering the target, an empty
+  authorization_ref, a VERIFIED record without verification evidence, or a
+  CURRENT_STATE.md HEAD mismatch.
+- Protected paths (assets/hostile_default.txt, Testing/, agent_evidence/,
+  .kilo/) always fail write-intent.
+- OpenCode enforcement (when the plugin is active): a permission-evaluate
+  hook runs the same script before edit/write actions and denies on failure;
+  `governance/hooks/pre-commit` gates commits when installed manually (see
+  governance/hooks/README.md). Agents outside OpenCode, or sessions with the
+  plugin disabled, are NOT mechanically enforced — the loop is honor-system
+  there.
+

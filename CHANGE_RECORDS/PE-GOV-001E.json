@@ -1,0 +1,75 @@
+{
+  "id": "PE-GOV-001E",
+  "date_opened": "2026-12-09",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Harness A5 check (read-only), controlled probe of the pe-governance permission hook (empty-target-list reachability), live re-verification of PE-GOV-001/001C/001D, then the governance commit (explicit paths, staged-blob check, no push)",
+  "authorization_ref": "owner message PE-GOV-001E, 2026-12-09 (binding order: harness check, probe, re-verify, commit; protected paths assets/hostile_default.txt and Testing/ never staged/edited/probed; no --no-verify; hook block = STOP)",
+  "target_files": [
+    "CHANGE_RECORDS/PE-GOV-001E.json",
+    "CHANGE_RECORDS/PE-GOV-001.json",
+    "CHANGE_RECORDS/PE-GOV-001C.json",
+    "CHANGE_RECORDS/PE-GOV-001D.json",
+    "FILE_MAP.json"
+  ],
+  "governing_documents": [
+    "PROJECT_RULING.md (the 2026-12-02 ruling; compatibility law)",
+    "AGENTS.md (Mandatory governance preflight)",
+    "governance/owner_records/RECOVERED_OWNER_RECORDS.md + AMENDMENTS.md"
+  ],
+  "existing_behaviour": "The pe-governance plugin permission-evaluate gate is live (V5/PE-GOV-001 evidence). PE-GOV-001/001C/001D sit at VERIFICATION. Testing/HarnessA/B field 11 has not been re-checked since A5 was approved.",
+  "intended_behaviour": "Harness values reported (no edits). The probe characterizes empty-target-list reachability (CONTROL denied; TEST outcome recorded, never repaired). Records whose checks all pass move to VERIFIED with date_closed 2026-12-09; PE-GOV-001E stays VERIFICATION. The governance set is committed by explicit path after the staged-blob check; no push.",
+  "dependencies": [
+    "governance/preflight.ps1",
+    "git",
+    "opencode.log"
+  ],
+  "compatibility_risks": [
+    "The probe writes ONLY disposable scratch/ paths (never protected paths)",
+    "The commit stages explicit paths only; the staged blob is verified before committing; assets/hostile_default.txt, Testing/, scratch/ must not appear staged or the commit is aborted",
+    "No --no-verify; no push"
+  ],
+  "expected_tests": [
+    "governance/preflight.ps1 -Mode read (exit 0)",
+    "write-intent probes per the CONTROL/TEST matrix",
+    "staged-blob Section 1 SHA-256 c46760ae01c1c73d4b2ae25df709b933e3e93993fcf6f40e5f3e48f12230b8e2 (3238 chars, LF)"
+  ],
+  "rollback": "the commit is local-only; revert by a new revert commit if ever needed; the probe files are deleted before the commit",
+  "status": "VERIFICATION",
+  "post_execution": {
+    "files_changed": [
+      "CHANGE_RECORDS/PE-GOV-001E.json",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-GOV-001.json",
+      "CHANGE_RECORDS/PE-GOV-001C.json",
+      "CHANGE_RECORDS/PE-GOV-001D.json"
+    ],
+    "verification_commands": [
+      "governance/preflight.ps1 -Mode read (exit 0)",
+      "write-intent exits for all three records target_files: exit 2 by design (VERIFICATION records stop authorizing; V4.7); FILE_MAP.json exit 0 under PE-GOV-001E",
+      "V3-law fixture re-check: exit 2, exact message, fixture deleted",
+      "SOURCE_EXPORT_EXTRACT.md sha256 6bbc6f0d...f8236 (hold); PROJECT_RULING.md Section 1: 3238 chars, c46760ae...30b8e2 (hold)",
+      "protected + evidence hashes unchanged",
+      "CONTROL probe: write scratch/control_001E.txt via the write tool -> ALLOWED (EXPECTED DENY); TEST skipped (UNREACHABLE VIA TOOL CALLS); probe file deleted; no scratch entry in git status"
+    ],
+    "results": [
+      "Harness check: A5 PASSES - entity 0 halfExtents.z = 0.4000 in BOTH Testing/HarnessA.txt and HarnessB.txt (owner 1-based field 11 = 0-indexed 10); parentIndex -1 on all four rows in both files; no edits made",
+      "Probe a: nonzero preflight exit -> deny (index.ts:89-95; the V5 spawn-fault deny came from the same path: status null/ETIMEDOUT -> effect deny)",
+      "Probe b: EMPTY target/resource list -> ALLOW (index.ts:79-80 returns without setting effect - fail-open branch, by construction)",
+      "Probe c: EDIT_ACTIONS = {edit, write, apply_patch, patch, multiedit} (index.ts:27); the shell/bash tool action is NOT in the set -> shell writes bypass the hook; any other action name emitted by the host also bypasses",
+      "Probe d: UNREACHABLE VIA TOOL CALLS - resources come from the host permission evaluation (index.ts:79) and the edit/write tool schemas require a file path, so no tool-argument shape yields an empty list; TEST skipped per the binding order",
+      "CONTROL: ALLOWED with no opencode.log line -> hook invocation on the allow path UNVERIFIED (the allow path logs nothing by design, index.ts:97); CRITICAL per the mission matrix -> NO COMMIT",
+      "Re-verification: PE-GOV-001 stays VERIFICATION (its recorded V5 live-hook result did not reproduce); PE-GOV-001C and PE-GOV-001D -> VERIFIED (all checks hold); PE-GOV-001E = VERIFICATION",
+      "NO COMMIT MADE (the binding matrix stopped the commit); no staging performed"
+    ],
+    "failures": [
+      "CRITICAL FINDING (not repaired, per the mission): the permission hook did not fire (or silently allowed) for the CONTROL write - hook invocation unverified on the allow path; possible causes recorded for the owner: the evaluate hook not being invoked by v2.2.7 for this session/tool path, setup failing after the permission registration, or the allow path being silent by design (index.ts:97) making fire-vs-not indistinguishable without deny evidence"
+    ],
+    "git_checkpoint": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+    "remaining_risks": [
+      "The enforcement gate cannot currently be demonstrated live on the allow path; denies were demonstrated on 2026-12-08 (V5) but not today",
+      "The commit required by the mission was NOT made - the owner decides after reviewing the CRITICAL finding"
+    ],
+    "final_status": "VERIFICATION"
+  }
+}
