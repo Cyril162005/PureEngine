@@ -192,6 +192,116 @@ static bool checkTextureFailureHeadless() {
     return true;
 }
 
+// --- PE-AUTO-001 Phase 4: the additive failure-reason surface. One assert
+// per reason, each fired by its REAL cause:
+//   FileNotFound — no probed candidate opens (blob, pack, texture loaders)
+//   BadFormat    — a candidate OPENS but stbi rejects the content
+//                  (texture loaders only; a garbage-byte fixture)
+//   None         — a successful load reports no failure
+//   ReadError    — the code produces it (resources.h :163/:167) but no
+//                  portable test can trigger a real read fault -> the
+//                  reason ships with verification NOT PROVEN (no assert
+//                  here; do not count it as proven).
+static bool checkResourceFailReasons() {
+    bool ok = true;
+    pe::ResourceFail r = pe::ResourceFail::BadFormat;
+
+    // 1. blob FileNotFound: no candidate opens; out emptied; reason set.
+    std::vector<uint8_t> out;
+    out.push_back(7); // prior content must be cleared even on failure
+    if (pe::loadBinaryBlob("res_test_no_reason_zz.bin", out, &r)) {
+        std::cerr << "reasons: missing blob must fail\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::FileNotFound) {
+        std::cerr << "reasons: missing blob must report FileNotFound\n";
+        ok = false;
+    }
+    if (!out.empty()) {
+        std::cerr << "reasons: failed blob must leave out empty\n";
+        ok = false;
+    }
+
+    // 2. blob success: reason None (the overload agrees with the bool).
+    r = pe::ResourceFail::FileNotFound;
+    if (!pe::loadBinaryBlob("prefabs/enemy.txt", out, &r) || out.size() < 16) {
+        std::cerr << "reasons: real blob must load\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::None) {
+        std::cerr << "reasons: successful load must report None\n";
+        ok = false;
+    }
+
+    // 3. pack both-missing: FileNotFound (pack probe, then direct probe).
+    r = pe::ResourceFail::None;
+    if (pe::loadPackEntry("res_test_no_pack_zz.bin", "res_test_no_entry_zz.bin", out, &r)) {
+        std::cerr << "reasons: missing pack+entry must fail\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::FileNotFound) {
+        std::cerr << "reasons: pack both-missing must report FileNotFound\n";
+        ok = false;
+    }
+
+    // 4. texture FileNotFound: all three candidates miss (headless-safe
+    // path - no GL calls on failure).
+    const char* missing[3] = {
+        "res_test_reason_a_zz.png", "res_test_reason_b_zz.png", "res_test_reason_c_zz.png"
+    };
+    r = pe::ResourceFail::BadFormat;
+    if (pe::loadRgbTexture(missing, &r) != 0) {
+        std::cerr << "reasons: missing texture must return 0\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::FileNotFound) {
+        std::cerr << "reasons: all-miss texture must report FileNotFound\n";
+        ok = false;
+    }
+
+    // 5. texture BadFormat: a candidate OPENS (garbage bytes) but stbi
+    // rejects it -> the reason must distinguish this from FileNotFound.
+    {
+        std::ofstream garbage("assets/res_test_badformat_zz.png", std::ios::binary);
+        garbage << "this is not a png, it is text that stbi must reject";
+        garbage.close();
+    }
+    const char* badfmt[3] = {
+        "assets/res_test_badformat_zz.png", "res_test_reason_b_zz.png", "res_test_reason_c_zz.png"
+    };
+    r = pe::ResourceFail::FileNotFound;
+    if (pe::loadRgbTexture(badfmt, &r) != 0) {
+        std::cerr << "reasons: garbage texture must return 0\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::BadFormat) {
+        std::cerr << "reasons: openable-but-undecodable texture must report BadFormat\n";
+        ok = false;
+    }
+    r = pe::ResourceFail::FileNotFound;
+    if (pe::loadRgbaTexture(badfmt, &r) != 0) {
+        std::cerr << "reasons: garbage rgba texture must return 0\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::BadFormat) {
+        std::cerr << "reasons: rgba openable-but-undecodable must report BadFormat\n";
+        ok = false;
+    }
+    removeFixture("res_test_badformat_zz.png");
+
+    // 6. the ORIGINAL signatures still work beside the overloads (no
+    // consumer migration): same calls, no reason pointer.
+    if (pe::loadBinaryBlob("res_test_no_reason_zz.bin", out)) {
+        std::cerr << "original blob signature must still fail on missing file\n";
+        ok = false;
+    }
+    if (pe::loadRgbTexture(missing) != 0) {
+        std::cerr << "original rgb signature must still return 0 on all-miss\n";
+        ok = false;
+    }
+    return ok;
+}
+
 // --- Cache: empty start, holds exactly the loaded entries, failure is
 // never cached (retry stays possible), returned copy is independent,
 // bytes are a SNAPSHOT (not re-read after a file change until clear),
@@ -360,13 +470,14 @@ int main() {
     const bool blobSuccessOk = checkBlobSuccess();
     const bool probePriorityOk = checkProbePriority();
     const bool textureFailureOk = checkTextureFailureHeadless();
+    const bool failReasonsOk = checkResourceFailReasons();
     const bool cacheOk = checkCache();
     const bool packOk = checkPack();
     const bool textureLifetimeOk = checkTextureLifetime();
     pe::clearBinaryCache();
 
     if (!blobFailureOk || !blobSuccessOk || !probePriorityOk ||
-        !textureFailureOk || !cacheOk || !packOk || !textureLifetimeOk) {
+        !textureFailureOk || !failReasonsOk || !cacheOk || !packOk || !textureLifetimeOk) {
         std::cerr << "resources_test: FAILED\n";
         return 1;
     }

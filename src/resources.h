@@ -83,6 +83,24 @@
 
 namespace pe {
 
+// --- PE-AUTO-001 Phase 4: additive failure-reason surface ---
+// Consumers could not distinguish missing-file / read-error / undecodable
+// content from the bare false/0 returns. This enum is reported through the
+// NEW overloads below (each with a trailing ResourceFail* out-param); the
+// ORIGINAL bool/0 signatures are unchanged wrappers that pass nullptr, so
+// every existing caller compiles and behaves identically. Only reasons the
+// loaders actually produce are enumerated (file:line in the bodies):
+//   FileNotFound - every probed candidate failed to OPEN
+//   ReadError    - opened but the size query or the read failed
+//                  (not deterministically triggerable in a test)
+//   BadFormat    - a candidate OPENED but the decode was rejected
+enum class ResourceFail {
+    None = 0,
+    FileNotFound,
+    ReadError,
+    BadFormat
+};
+
 // --- The shared RGB load/upload pattern (Step 10 checker, extracted
 // in Phase 5, relocated whole from pe::Renderer in Step 14) ---
 // Probes the three candidate paths in order, forces 3-channel decode,
@@ -90,7 +108,8 @@ namespace pe {
 // texture name, or 0 on failure (0 is never a valid texture name, and
 // deleting it is a safe no-op — which is exactly what the caller's
 // cleanup path relies on).
-inline GLuint loadRgbTexture(const char* candidates[3]) {
+inline GLuint loadRgbTexture(const char* candidates[3], ResourceFail* reason) {
+    if (reason) *reason = ResourceFail::None;
     int w = 0, h = 0, c = 0;
     unsigned char* px = NULL;
     for (int k = 0; k < 3; ++k) {
@@ -100,6 +119,14 @@ inline GLuint loadRgbTexture(const char* candidates[3]) {
         }
     }
     if (!px) {
+        if (reason) {
+            bool anyOpened = false;
+            for (int k = 0; k < 3 && !anyOpened; ++k) {
+                std::ifstream f(candidates[k]);
+                anyOpened = static_cast<bool>(f);
+            }
+            *reason = anyOpened ? ResourceFail::BadFormat : ResourceFail::FileNotFound;
+        }
         return 0;
     }
     GLuint id;
@@ -114,13 +141,19 @@ inline GLuint loadRgbTexture(const char* candidates[3]) {
     return id;
 }
 
+// PE-AUTO-001: the ORIGINAL signature, unchanged - a nullptr-reason wrapper.
+inline GLuint loadRgbTexture(const char* candidates[3]) {
+    return loadRgbTexture(candidates, nullptr);
+}
+
 // --- The RGBA atlas load/upload pattern (Phase 3 font, relocated
 // whole from pe::Renderer in Step 14) ---
 // Same 3-candidate probe, but FOUR forced channels: the alpha is what
 // lets the digit glyphs blend over the scene instead of painting solid
 // backing rectangles. Same CLAMP_TO_EDGE + LINEAR sampling as every
 // other game texture. Returns the GL texture name, or 0 on failure.
-inline GLuint loadRgbaTexture(const char* candidates[3]) {
+inline GLuint loadRgbaTexture(const char* candidates[3], ResourceFail* reason) {
+    if (reason) *reason = ResourceFail::None;
     int w = 0, h = 0, c = 0;
     unsigned char* px = NULL;
     for (int k = 0; k < 3; ++k) {
@@ -130,6 +163,14 @@ inline GLuint loadRgbaTexture(const char* candidates[3]) {
         }
     }
     if (!px) {
+        if (reason) {
+            bool anyOpened = false;
+            for (int k = 0; k < 3 && !anyOpened; ++k) {
+                std::ifstream f(candidates[k]);
+                anyOpened = static_cast<bool>(f);
+            }
+            *reason = anyOpened ? ResourceFail::BadFormat : ResourceFail::FileNotFound;
+        }
         return 0;
     }
     GLuint id;
@@ -145,10 +186,16 @@ inline GLuint loadRgbaTexture(const char* candidates[3]) {
     return id;
 }
 
+// PE-AUTO-001: the ORIGINAL signature, unchanged - a nullptr-reason wrapper.
+inline GLuint loadRgbaTexture(const char* candidates[3]) {
+    return loadRgbaTexture(candidates, nullptr);
+}
+
 // --- Step 101: binary blob + optional pack loader (read-only, header-only) ---
 // Keeps existing text/PNG/WAV probe unchanged. New path is opt-in, no cache
 // required for correctness; a tiny static cache is provided for reuse.
-inline bool loadBinaryBlob(const std::string& fileName, std::vector<uint8_t>& out) {
+inline bool loadBinaryBlob(const std::string& fileName, std::vector<uint8_t>& out, ResourceFail* reason) {
+    if (reason) *reason = ResourceFail::None;
     out.clear();
     const std::string candidates[3] = {std::string("assets/") + fileName, std::string("../assets/") + fileName, std::string("../../assets/") + fileName};
     std::ifstream in;
@@ -157,14 +204,31 @@ inline bool loadBinaryBlob(const std::string& fileName, std::vector<uint8_t>& ou
         if (in) break;
         in.clear();
     }
-    if (!in) return false;
+    // is_open() (not !in): the probe loop's trailing in.clear() resets the
+    // fail state after 3 failed opens - !in never fired for missing files
+    // and they misreported as ReadError via the sz<0 path. The bool result
+    // is unchanged (false either way).
+    if (!in || !in.is_open()) {
+        if (reason) *reason = ResourceFail::FileNotFound;
+        return false;
+    }
     in.seekg(0, std::ios::end);
     std::streamsize sz = in.tellg();
-    if (sz < 0) return false;
+    if (sz < 0) {
+        if (reason) *reason = ResourceFail::ReadError;
+        return false;
+    }
     in.seekg(0, std::ios::beg);
     out.resize(static_cast<std::size_t>(sz));
     if (sz > 0) in.read(reinterpret_cast<char*>(out.data()), sz);
-    return static_cast<bool>(in);
+    const bool ok = static_cast<bool>(in);
+    if (!ok && reason) *reason = ResourceFail::ReadError;
+    return ok;
+}
+
+// PE-AUTO-001: the ORIGINAL signature, unchanged - a nullptr-reason wrapper.
+inline bool loadBinaryBlob(const std::string& fileName, std::vector<uint8_t>& out) {
+    return loadBinaryBlob(fileName, out, nullptr);
 }
 
 // Pack entry: for v1 pack format is just the pack file itself (read-only).
@@ -172,10 +236,21 @@ inline bool loadBinaryBlob(const std::string& fileName, std::vector<uint8_t>& ou
 // indexed packs and currently ignored (keeps pack API stable). Fallback:
 // if packFile not found, tries entryName as direct file (so existing assets
 // continue to work even if pack is absent).
-inline bool loadPackEntry(const std::string& packFile, const std::string& entryName, std::vector<uint8_t>& out) {
-    if (loadBinaryBlob(packFile, out)) return true;
-    if (!entryName.empty()) return loadBinaryBlob(entryName, out);
+inline bool loadPackEntry(const std::string& packFile, const std::string& entryName, std::vector<uint8_t>& out, ResourceFail* reason) {
+    if (reason) *reason = ResourceFail::None;
+    if (loadBinaryBlob(packFile, out, reason)) return true;
+    const ResourceFail packReason = reason ? *reason : ResourceFail::None;
+    if (!entryName.empty()) {
+        if (loadBinaryBlob(entryName, out, reason)) return true;
+        if (reason && packReason != ResourceFail::FileNotFound) *reason = packReason;
+        return false;
+    }
     return false;
+}
+
+// PE-AUTO-001: the ORIGINAL signature, unchanged - a nullptr-reason wrapper.
+inline bool loadPackEntry(const std::string& packFile, const std::string& entryName, std::vector<uint8_t>& out) {
+    return loadPackEntry(packFile, entryName, out, nullptr);
 }
 
 inline std::unordered_map<std::string, std::vector<uint8_t>>& binaryCache() {
