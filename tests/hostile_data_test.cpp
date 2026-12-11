@@ -11920,6 +11920,16 @@ static bool checkMeshCommitAtomicity() {
 // ======================================================================
 
 int main() {
+    // PE-AUTO-003.2: the fixture directory must be created BY THIS TARGET,
+    // before any check runs. CTest runs this target with CWD = build/
+    // (CMakeLists.txt:205 sets no WORKING_DIRECTORY), and the POST_BUILD step
+    // creates build/Release/assets - a DIFFERENT directory. Without this
+    // statement every fixture write to 'assets/<file>' (the mesh, registry,
+    // texture, light, occlusion, depth and leak checks) silently fails on a
+    // CLEAN build directory, and the standing 12/12 gate fails with it.
+    // The directory is gitignored build output in the CWD; the repo's
+    // assets/ is never written.
+    std::filesystem::create_directories("assets");
     const bool validOk = checkCaseValidData();
     const bool missingKeyOk = checkCaseMissingKey();
     const bool malformedOk = checkCaseMalformedNumber();

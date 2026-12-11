@@ -41,14 +41,26 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     tests/resources_test.cpp F2EA3C31A05A661BD0837B6EB05A71B9CB7C1A5EAAF84243D479FB70C5879FA1.
 - **Task queue** (PE-AUTO-003 dependency DAG, live):
   - **A1 (P1)** Phase 1: repair + verify + commit the pack-v2 slice → **DONE
-    (verified); commit pending**
-  - A2 (P2) latent test fragility: resources_test writes 'assets/...' fixtures
-    directly, so it depends on build/assets existing (a clean build dir would
-    fail) — candidate fix: create the directory in the test
+    (verified + committed as 2e480ef)**
+  - **A2 (P2, DONE)** the standing ctest gate was NOT reproducible from a
+    clean build directory: ctest runs hostile_data_test/resources_test with
+    CWD = build/, their POST_BUILD creates build/Release/assets (a different
+    directory), and the fixture writes to 'assets/<file>' need build/assets,
+    which only existed by accident (an unrelated earlier check created it).
+    Reproduced: with build/assets absent, hostile_data_test FAILED (exit 1,
+    every mesh/registry/texture/light/occlusion/depth/leak fixture write
+    failed). Fixed with ONE line per target (create the fixture directory
+    before any check runs). **After: the full gate is 12/12 with build/assets
+    absent AND with it present** (PE-AUTO-003.2, VERIFIED). No engine change,
+    no CMake change, no assertion weakened.
+  - A2b (P2, DONE) the same audit for the other targets: the other 8 test
+    targets do no file I/O at all; LevelPipelineConsumer and PureEditor0 have
+    WORKING_DIRECTORY=build/Release and their POST_BUILD creates their
+    assets/ directory → unaffected.
   - B1 (P2) audit-ledger next defect: the cached-path reason overload (F1)
   - C1 (P3) broad engineering audit of the other systems (Core/Entity/Scene/
     Simulation/Render/Track B) for demonstrated defects only
-  - C2 (P4) per-target CWD-independence audit of the other test targets
+  - C2 (P4) per-target CWD-independence audit — DONE (folded into A2/A2b)
   - C3 (P4) owner item: governance/logs/gate.log roughly doubles per mission
     (112933 -> 226442 bytes this run) and preflight_debug.log tripled; both
     stayed over the Step-287 2x growth cap and were therefore NOT committed
@@ -77,8 +89,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-10, PE-AUTO-001 Phase 3 commit)
 
-- **HEAD**: `5870342409c174aa8a0d23098f0dfad40911c92f` (PE-AUTO-001 Phase 5:
-  handoff records + gate log evidence — local commit, NOT pushed)
+- **HEAD**: `2e480ef82debf78f560a5b54424c930207386d01` (PE-AUTO-003 Phase 1: pack
+  format v2 verified + repaired — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 3 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e` — all unpushed; push remains owner-held)

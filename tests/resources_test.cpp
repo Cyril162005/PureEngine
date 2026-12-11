@@ -830,6 +830,13 @@ static bool checkTextureLifetime() {
 }
 
 int main() {
+    // PE-AUTO-003.2: create this target's fixture directory up front. CTest
+    // runs the target with CWD = build/ (CMakeLists.txt:252 sets no
+    // WORKING_DIRECTORY) and the POST_BUILD step creates build/Release/assets
+    // - a different directory. Without this statement the direct fixture
+    // writes (the 0-byte fixture and the garbage-PNG fixture) depend on an
+    // unrelated earlier check having created the directory first.
+    std::filesystem::create_directories("assets");
     const bool blobFailureOk = checkBlobFailure();
     const bool blobSuccessOk = checkBlobSuccess();
     const bool probePriorityOk = checkProbePriority();
