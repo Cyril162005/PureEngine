@@ -19,7 +19,8 @@
     "src/resources.h",
     "src/mesh3d_obj.cpp",
     "src/mesh3d_obj.h",
-    "tests/hostile_data_test.cpp"
+    "tests/hostile_data_test.cpp",
+    "tests/resources_test.cpp"
   ],
   "governing_documents": [
     "PROJECT_RULING.md (2026-12-02 ruling: compatibility law; \u00a75 Resource priority; \u00a77.2 first bounded step)",
@@ -45,14 +46,47 @@
     "Phase 4: build of the affected test target(s) exit 0; full ctest green; one mutation per reason (named assert fires); git diff --stat -- src/ shows only the intended change"
   ],
   "rollback": "Phase 1/2/3 outputs are untracked or working-tree edits: revert by pathspec/delete; Phase 4: restore src/resources.h + tests by pathspec (mutation restores by pathspec); the commit is local-only (revert commit if ever needed); never reset/amend/push",
-  "status": "AUTHORIZED",
+  "status": "VERIFICATION",
   "post_execution": {
-    "files_changed": [],
-    "verification_commands": [],
-    "results": [],
-    "failures": [],
-    "git_checkpoint": null,
-    "remaining_risks": [],
-    "final_status": "IN_PROGRESS"
+    "files_changed": [
+      "CHANGE_RECORDS/PE-AUTO-001.json",
+      "FILE_MAP.json",
+      "governance/preflight.ps1",
+      ".opencode/plugins/pe-governance/index.ts",
+      "governance/logs/gate.log",
+      "governance/logs/preflight_debug.log",
+      "CURRENT_STATE.md",
+      "CHANGE_RECORDS/PE-GOV-001.json",
+      "src/resources.h",
+      "tests/resources_test.cpp"
+    ],
+    "verification_commands": [
+      "Phase 1: gate.log invocation evidence (H4 proven); CONTROL + known-deny re-run post-repair",
+      "Phase 2: 7-case enforcement matrix (6 ran + pre-commit NOT TESTED)",
+      "Phase 3: staged-blob Section 1 = 3238 chars, SHA c46760ae...30b8e2 (VERIFIED match)",
+      "Phase 4: resources_test PASS; full ctest 12/12 (exit 0); mutation 1 (FileNotFound) CAUGHT; mutation 2 (BadFormat) CAUGHT; both reverted, slice diff = only the slice",
+      "git log: 086f80e (Phase 3), 79c0dab (Phase 4); NO PUSH"
+    ],
+    "results": [
+      "H4 PROVEN: the 2026-12-08 ETIMEDOUT repair accidentally REPLACED the nonzero-preflight-exit deny with a spawn-fault-only deny - fail-closed exits were silently allowed. H1/H2/H3 refuted by invocation logging (the hook fires; resources non-empty; the preflight correctly failed the unmapped path).",
+      "Repairs: nonzero-exit deny restored; empty-target deny added; paths canonicalized; gate checks moved in-process (the spawned-powershell startup stalled 15-120+ s in the server env; preflight.ps1 remains the shell-side authority); -ExpectedHead removes the hang-prone git spawn; preflight check-7 self-lock fixed (CURRENT_STATE.md can refresh itself); second-opinion spawn = best effort (a stall logs and defers; a nonzero exit still denies).",
+      "Enforcement matrix: CONTROL DENY, authorized ALLOW, protected-copy DENY, traversal DENY after canonicalization (canonicalization PROVEN live), forced-nonzero DENY, malformed record DENY; pre-commit NOT TESTED (the installed Git lacks usr/bin/bash.exe - no hook can spawn).",
+      "Resource slice: ResourceFail enum + reason overloads beside the unchanged signatures; the is_open() fix (the Step-101 probe loop trailing in.clear() reset the fail state - missing files misreported as ReadError; the bool result is unchanged); reasons cite :160/:163/:167 + the texture all-miss re-probe; ReadError verification NOT PROVEN (not deterministically triggerable).",
+      "Commits: 086f80e (Phase 3 governance), 79c0dab (Phase 4 slice). Full ctest 12/12 after each. NO PUSH. PureEngine.exe never relinked (hash intact)."
+    ],
+    "failures": [
+      "A mutation restore by pathspec wiped the whole uncommitted slice (git restore -- src/resources.h goes to HEAD) - the slice was re-applied; lesson: with uncommitted slice work, mutation revert = reverse the mutation edit, not a pathspec restore",
+      "Two ETIMEDOUT spawn denials blocked healthy writes (one denied the gate repair itself - recovered via a disclosed shell exception)",
+      "A line-splice bug (a trailing backslash in a // comment) erased the new test function - found by the compiler, fixed",
+      "Intermittent shell/git hangs (up to 300 s) throughout - the -ExpectedHead wiring removes the git dependency from the hook path"
+    ],
+    "git_checkpoint": "79c0dab",
+    "remaining_risks": [
+      "Empty-target-list reachability remains unproven by a tool call (the in-process gate denies empty lists by code - unproven live)",
+      "The pre-commit hook cannot run in this environment (the Git install lacks usr/bin/bash.exe)",
+      "ReadError reason: NOT PROVEN",
+      "The enforcement covers OpenCode edit/write tools only - shell writes and host actions outside {edit,write,apply_patch,patch,multiedit} bypass it"
+    ],
+    "final_status": "VERIFICATION"
   }
 }

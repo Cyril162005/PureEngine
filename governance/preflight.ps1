@@ -60,8 +60,15 @@ if (-not $headMatch.Success) { $headMatch = [regex]::Match($stateText, "\*\*HEAD
 if (-not $headMatch.Success) { $headMatch = [regex]::Match($stateText, "([0-9a-f]{40})") }
 if (-not $headMatch.Success) { Fail "CURRENT_STATE.md does not record a HEAD hash" }
 if ($headMatch.Groups[1].Value -ne $gitHead) {
-    Fail ("CURRENT_STATE.md HEAD " + $headMatch.Groups[1].Value + " does not match git HEAD " + $gitHead +
-          " - update CURRENT_STATE.md first (the state pointer is stale)")
+    # PE-AUTO-001 fix: updating CURRENT_STATE.md itself is HOW staleness is
+    # fixed - waive the check for that one target (write-intent only). Every
+    # other target stays blocked until the pointer is refreshed.
+    if ($Mode -eq "write-intent" -and ($Target -replace "/", "") -eq "CURRENT_STATE.md") {
+        Info ("CURRENT_STATE.md HEAD is stale (" + $headMatch.Groups[1].Value + " vs git " + $gitHead + ") - allowed: this write IS the pointer refresh")
+    } else {
+        Fail ("CURRENT_STATE.md HEAD " + $headMatch.Groups[1].Value + " does not match git HEAD " + $gitHead +
+              " - update CURRENT_STATE.md first (the state pointer is stale)")
+    }
 }
 
 # ---- check 2: FILE_MAP parses ----------------------------------------------

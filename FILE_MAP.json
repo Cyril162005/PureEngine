@@ -571,6 +571,26 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/resources.h",
+      "governing_documents": [
+        "src/resources.h:1-70 (the boundary contract: PROBE/FAILURE/CACHE/OWNERSHIP)",
+        "PROJECT_RULING.md (the 2026-12-02 ruling Section 5: Resource System boundary + verification debt is the first engineering target)"
+      ],
+      "architectural_area": "engine/resources",
+      "purpose": "Resource loading boundary: 3-candidate CWD probe, texture loaders (GL name or 0), binary blob + pack loader + optional cache (Step 14/101)",
+      "dependencies": ["stb_image.h (declared here, defined once in stb_impl.cpp)", "glad/gl.h"],
+      "invariants": [
+        "Header-only, no resources.cpp, no CMakeLists.txt change (:35-39)",
+        "Failure paths make NO GL calls (headless-safe, :47-51)",
+        "Returning 0/false keeps the caller-owns pattern (deleting GL name 0 is a safe no-op, :29-33)",
+        "A failed load never enters the cache (:47-49)"
+      ],
+      "associated_tests": ["resources_test", "hostile_data_test (checkResourceSystem)"],
+      "change_risk": "medium",
+      "last_verified_revision": "086f80e46f7fa88b54c3a8c19a267638bae88dd6",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "FILE_MAP.json",
       "governing_documents": [
         "Itself (the entry schema documented in the $comment; the knowledge_status rules)"

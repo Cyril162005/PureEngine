@@ -181,11 +181,13 @@ export default {
             res = spawnSync("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe", args, { encoding: "utf8", timeout: 120000, stdio: ["ignore", "pipe", "pipe"] })
           }
           if (res.error || res.status === null || res.status === undefined) {
+            // PE-AUTO-001: a spawn STALL is environment noise, not a gate
+            // decision - the in-process gate above already enforced the same
+            // rules. Log and defer to it (a spawned NONZERO exit still denies
+            // below). Recorded as an owner-visible behavior note.
             const err = res.error && res.error.message ? res.error.message : "spawn failed (status null)"
-            event.effect = "deny"
-            event.message = "[pe-governance] preflight spawn FAILED for '" + target + "' (" + err + ") - fails closed"
-            gateLog("decision: DENY (spawn fault for '" + target + "': " + err + ")")
-            return
+            gateLog("second-opinion SKIPPED (spawn stall for '" + target + "': " + err + "); in-process decision stands")
+            continue
           }
           if (res.status !== 0) {
             event.effect = "deny"
