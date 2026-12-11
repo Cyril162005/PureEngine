@@ -36,7 +36,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Write a fixture into the CWD's assets/ (candidate 1), falling back to
@@ -64,6 +66,46 @@ static void removeFixture(const std::string& name) {
     std::filesystem::remove("assets/" + name, ec);
     std::filesystem::remove("../assets/" + name, ec);
     std::filesystem::remove("../../assets/" + name, ec);
+}
+
+// --- INDEPENDENT read of the boundary's candidate probe. This is NOT
+// pe::loadBinaryBlob: the golden v1 pin must compare the loader against an
+// independent implementation of the documented PROBE contract, not against
+// itself. Same candidate order as src/resources.h, first open wins.
+// CWD-independent by construction: ctest runs this target with CWD = build/
+// (CMakeLists.txt:252 sets no WORKING_DIRECTORY), where 'assets/beep.wav'
+// does NOT exist while '../assets/beep.wav' (the repo bundle) does - a raw
+// CWD-relative read would abort the pin before its first assert.
+// (Limitation, same as the file header: a change to the candidate ORDER
+// would not be observable here - only the ORDER of the two real bundles.) ---
+static bool readFirstCandidate(const std::string& name, std::vector<uint8_t>& out) {
+    const std::string candidates[3] = {
+        "assets/" + name, "../assets/" + name, "../../assets/" + name
+    };
+    for (int k = 0; k < 3; ++k) {
+        std::ifstream f(candidates[k], std::ios::binary);
+        if (!f) continue;
+        out.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        return true;
+    }
+    return false;
+}
+
+// --- BINARY fixture writer: the CWD's assets/ (candidate 1), falling back to
+// ../assets/ (candidate 2) - the same pattern as writeFixture. The name is
+// BARE, because every loader prepends 'assets/' itself: passing an
+// already-prefixed name probes 'assets/assets/...' and misses every
+// candidate (the F2 quirk recorded in docs/resource_audit.md). ---
+static bool writeBinaryFixture(const std::string& name, const std::vector<uint8_t>& bytes) {
+    std::filesystem::create_directories("assets");
+    std::ofstream out("assets/" + name, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        std::filesystem::create_directories("../assets");
+        out.open("../assets/" + name, std::ios::binary | std::ios::trunc);
+    }
+    if (!out) return false;
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    return static_cast<bool>(out);
 }
 
 // --- Blob failure: missing file, directory-as-file, out emptied even
@@ -302,6 +344,328 @@ static bool checkResourceFailReasons() {
     return ok;
 }
 
+// --- PE-AUTO-002 STEP A: golden v1 pack pin. The v1 loader is a
+// PASS-THROUGH (resources.h: the pack file's OWN bytes; entryName ignored;
+// fallback = entryName as a direct file; both missing = false + empty out).
+// This pin locks that behavior byte-for-byte BEFORE v2 lands beside it.
+static bool checkPackV1Golden() {
+    bool ok = true;
+    // Independent reads (no pe:: loader involved) define "the file's bytes".
+    // The helper implements the documented PROBE contract independently, so
+    // the pin is valid from ANY CWD (build/ under ctest, build/Release when
+    // run by hand, the repo root).
+    std::vector<uint8_t> expected;
+    if (!readFirstCandidate("beep.wav", expected)) {
+        std::cerr << "golden v1: independent read of beep.wav failed (no candidate opened)\n";
+        return false;
+    }
+    if (expected.empty()) {
+        std::cerr << "golden v1: beep.wav read as empty\n";
+        return false;
+    }
+
+    std::vector<uint8_t> packBytes;
+    if (!pe::loadBinaryBlob("beep.wav", packBytes) || packBytes != expected) {
+        std::cerr << "golden v1: loadBinaryBlob(beep.wav) != independent read\n";
+        ok = false;
+    }
+
+    std::vector<uint8_t> packHit;
+    if (!pe::loadPackEntry("beep.wav", "prefabs/enemy.txt", packHit)) {
+        std::cerr << "golden v1: pack hit must succeed\n";
+        ok = false;
+    } else if (packHit != expected) {
+        std::cerr << "golden v1: pack hit bytes != the pack file's own bytes (entryName must be ignored)\n";
+        ok = false;
+    }
+
+    std::vector<uint8_t> expectedEntry;
+    if (!readFirstCandidate("prefabs/enemy.txt", expectedEntry) || expectedEntry.empty()) {
+        std::cerr << "golden v1: independent read of prefabs/enemy.txt failed\n";
+        return false;
+    }
+    std::vector<uint8_t> packFall;
+    if (!pe::loadPackEntry("res_test_no_such_pack_v1.bin", "prefabs/enemy.txt", packFall) || packFall != expectedEntry) {
+        std::cerr << "golden v1: fallback bytes != the entry file's own bytes\n";
+        ok = false;
+    }
+
+    std::vector<uint8_t> none;
+    none.push_back(1);
+    if (pe::loadPackEntry("res_test_no_such_pack_v1.bin", "res_test_no_such_entry_v1.bin", none) || !none.empty()) {
+        std::cerr << "golden v1: both-missing must fail with empty out\n";
+        ok = false;
+    }
+    return ok;
+}
+
+// --- PE-AUTO-003 Phase 1: pack v2 tests. One check per validation branch,
+// each reachable from the pin's observable inputs (a built v2 image, then
+// deterministic byte-level malformations of it). ---
+// Field positions inside a built v2 image (see the layout in src/resources.h):
+//   [0,4) magic, [4,6) version, [6,8) entryCount,
+//   then per record: nameLen u16, name bytes, type u16, offset u32, size u32.
+static std::size_t v2OffsetFieldPos(std::size_t nameLen) { return 8 + 2 + nameLen + 2; }
+static std::size_t v2SizeFieldPos(std::size_t nameLen) { return v2OffsetFieldPos(nameLen) + 4; }
+
+static bool checkPackV2() {
+    bool ok = true;
+    const std::vector<uint8_t> hello = {'h', 'e', 'l', 'l', 'o'};
+    const std::vector<uint8_t> wave = {'w', 'a', 'v', 'e'};
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> entries;
+    entries.push_back({"greeting.txt", hello});
+    entries.push_back({"wave.bin", wave});
+
+    std::vector<uint8_t> image;
+    pe::buildPackV2(entries, image);
+    // exact layout: 8 header + (2+12+2+4+4) + (2+8+2+4+4) + 5 + 4 bytes
+    const std::size_t kDirEnd = 8 + (2 + 12 + 2 + 4 + 4) + (2 + 8 + 2 + 4 + 4);
+    if (image.size() != kDirEnd + 5 + 4) {
+        std::cerr << "pack v2: built image has an unexpected layout (" << image.size() << " bytes)\n";
+        return false;
+    }
+
+    // Fixture: the BARE name - every loader prepends 'assets/' itself, so an
+    // already-prefixed name would probe 'assets/assets/...' and miss.
+    const std::string fixture = "res_test_pack_v2.bin";
+    if (!writeBinaryFixture(fixture, image)) {
+        std::cerr << "pack v2: fixture write failed\n";
+        return false;
+    }
+    auto rewrite = [&](const std::vector<uint8_t>& b) { return writeBinaryFixture(fixture, b); };
+    auto expectBad = [&](const std::vector<uint8_t>& b, const char* what) {
+        if (!writeBinaryFixture(fixture, b)) {
+            std::cerr << "pack v2: fixture rewrite failed (" << what << ")\n";
+            ok = false;
+            return;
+        }
+        pe::ResourceFail r = pe::ResourceFail::None;
+        std::vector<uint8_t> out;
+        if (pe::loadPackEntryV2(fixture, "greeting.txt", out, &r)) {
+            std::cerr << "pack v2: " << what << " must reject the load\n";
+            ok = false;
+        } else if (r != pe::ResourceFail::BadFormat) {
+            std::cerr << "pack v2: " << what << " must report BadFormat\n";
+            ok = false;
+        } else if (!out.empty()) {
+            std::cerr << "pack v2: " << what << " must leave out empty\n";
+            ok = false;
+        }
+        // Restore the VALID image so the next case starts from the known-good
+        // pack (each case must be independent of the previous one).
+        if (!writeBinaryFixture(fixture, image)) {
+            std::cerr << "pack v2: fixture restore failed after " << what << "\n";
+            ok = false;
+        }
+    };
+
+    // 1. Valid pack: both entries extract byte-for-byte; reason None.
+    //    wave.bin ends EXACTLY at EOF - the accepted boundary case.
+    {
+        pe::ResourceFail r = pe::ResourceFail::BadFormat;
+        std::vector<uint8_t> out;
+        if (!pe::loadPackEntryV2(fixture, "greeting.txt", out, &r)) {
+            std::cerr << "pack v2: valid pack must load\n";
+            ok = false;
+        } else if (out != hello) {
+            std::cerr << "pack v2: entry bytes must match the payload\n";
+            ok = false;
+        } else if (r != pe::ResourceFail::None) {
+            std::cerr << "pack v2: successful load must report None\n";
+            ok = false;
+        }
+        std::vector<uint8_t> out2;
+        if (!pe::loadPackEntryV2(fixture, "wave.bin", out2, &r) || out2 != wave) {
+            std::cerr << "pack v2: second entry must load byte-for-byte\n";
+            ok = false;
+        }
+    }
+    // 2. A successful load REPLACES prior content in out (it never appends).
+    {
+        std::vector<uint8_t> out;
+        out.push_back(0xAB);
+        out.push_back(0xCD);
+        if (!pe::loadPackEntryV2(fixture, "greeting.txt", out) || out != hello) {
+            std::cerr << "pack v2: a successful load must replace prior out content\n";
+            ok = false;
+        }
+    }
+    // 3. Magic mismatch -> BadFormat.
+    {
+        std::vector<uint8_t> b = image; b[0] = 'X';
+        expectBad(b, "magic mismatch");
+    }
+    // 4. Version mismatch (a v3 image) -> BadFormat.
+    {
+        std::vector<uint8_t> b = image; b[4] = 3; b[5] = 0;
+        expectBad(b, "version mismatch");
+    }
+    // 5. Duplicate names -> BadFormat.
+    {
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> dup;
+        dup.push_back({"same.txt", hello});
+        dup.push_back({"same.txt", wave});
+        std::vector<uint8_t> b;
+        pe::buildPackV2(dup, b);
+        expectBad(b, "duplicate names");
+    }
+    // 6. Truncated directory: the file ends exactly at the directory end while
+    //    entryCount claims one more record -> the record's nameLen cannot be
+    //    read. Zero-payload entries keep the remaining records' bounds valid,
+    //    so this case exercises the TRUNCATION branch alone.
+    {
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> zero;
+        zero.push_back({"a.bin", {}});
+        zero.push_back({"b.bin", {}});
+        std::vector<uint8_t> b;
+        pe::buildPackV2(zero, b);
+        const std::size_t zeroDirEnd = 8 + (2 + 5 + 2 + 4 + 4) * 2;
+        b.resize(zeroDirEnd);            // cut the file at the directory end
+        b[6] = 3; b[7] = 0;              // ... but claim a third record
+        expectBad(b, "truncated directory");
+    }
+    // 7. Empty name (nameLen 0) -> BadFormat.
+    {
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> emptyName;
+        emptyName.push_back({"", hello});
+        std::vector<uint8_t> b;
+        pe::buildPackV2(emptyName, b);
+        expectBad(b, "empty name");
+    }
+    // 8. Name length beyond EOF -> BadFormat (the name must fit in the file).
+    {
+        std::vector<uint8_t> b = image;
+        b[8] = 0xFF; b[9] = 0xFF;        // nameLen 65535, file is far smaller
+        expectBad(b, "name beyond EOF");
+    }
+    // 9. Data region overlapping the directory -> BadFormat. The offset field
+    //    of the FIRST record (name "greeting.txt", 12 bytes) points at 8,
+    //    which is inside the directory itself.
+    {
+        std::vector<uint8_t> b = image;
+        const std::size_t offPos = v2OffsetFieldPos(12);
+        b[offPos] = 8; b[offPos + 1] = 0; b[offPos + 2] = 0; b[offPos + 3] = 0;
+        expectBad(b, "data overlapping the directory");
+    }
+    // 10. Entry data past EOF -> BadFormat. The first entry's data starts at
+    //     offset 52 and the file is 61 bytes, so a size above 9 runs past the
+    //     end of the file. The offset stays valid, so this exercises the
+    //     overflow clause, not the offset clause. (A size that stays INSIDE
+    //     the file but overlaps the next entry is legal in this format and is
+    //     NOT rejected - see the layout note in src/resources.h.)
+    {
+        std::vector<uint8_t> b = image;
+        b.reserve(b.size() + 64);        // slack: a weakened bounds check must
+        const std::size_t sizePos = v2SizeFieldPos(12);
+        b[sizePos] = 10; b[sizePos + 1] = 0; b[sizePos + 2] = 0; b[sizePos + 3] = 0;
+        expectBad(b, "entry data past EOF");
+    }
+    // 11. Absurd size (0xFFFFFFFF) -> BadFormat, no crash, no allocation.
+    {
+        std::vector<uint8_t> b = image;
+        const std::size_t sizePos = v2SizeFieldPos(12);
+        b[sizePos] = 0xFF; b[sizePos + 1] = 0xFF; b[sizePos + 2] = 0xFF; b[sizePos + 3] = 0xFF;
+        expectBad(b, "absurd entry size");
+    }
+    // 12. Entry-count cap: 4097 well-formed entries exceed the sanity cap
+    //     (4096) even though the directory itself is complete.
+    {
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> many;
+        for (int i = 0; i < 4097; ++i) {
+            many.push_back({"e" + std::to_string(i), {}});
+        }
+        std::vector<uint8_t> b;
+        pe::buildPackV2(many, b);
+        expectBad(b, "entry-count cap");
+    }
+    // 13. EntryMissing: a VALID pack without the requested name.
+    {
+        pe::ResourceFail r = pe::ResourceFail::BadFormat;
+        std::vector<uint8_t> out;
+        out.push_back(0x5A);
+        if (pe::loadPackEntryV2(fixture, "no_such_entry_zz.txt", out, &r)) {
+            std::cerr << "pack v2: missing entry must fail\n";
+            ok = false;
+        } else if (r != pe::ResourceFail::EntryMissing) {
+            std::cerr << "pack v2: valid-pack missing entry must report EntryMissing\n";
+            ok = false;
+        } else if (!out.empty()) {
+            std::cerr << "pack v2: a failed entry lookup must empty out\n";
+            ok = false;
+        }
+    }
+    // 14. Pack file missing -> FileNotFound, and prior out content is cleared
+    //     (the same failure contract the v1 loaders keep).
+    {
+        pe::ResourceFail r = pe::ResourceFail::None;
+        std::vector<uint8_t> out;
+        out.push_back(0x5A);
+        if (pe::loadPackEntryV2("res_test_no_such_pack_v2.bin", "greeting.txt", out, &r)) {
+            std::cerr << "pack v2: missing pack must fail\n";
+            ok = false;
+        } else if (r != pe::ResourceFail::FileNotFound) {
+            std::cerr << "pack v2: missing pack must report FileNotFound\n";
+            ok = false;
+        } else if (!out.empty()) {
+            std::cerr << "pack v2: a missing pack must empty prior out content\n";
+            ok = false;
+        }
+    }
+    // 15. Empty pack file (0 bytes) -> BadFormat (no header at all).
+    {
+        expectBad(std::vector<uint8_t>(), "empty pack file");
+    }
+    // 16. A valid pack with ZERO entries parses; any name is EntryMissing.
+    {
+        std::vector<uint8_t> b;
+        pe::buildPackV2({}, b);
+        if (!writeBinaryFixture(fixture, b)) {
+            std::cerr << "pack v2: fixture rewrite failed (empty directory)\n";
+            ok = false;
+        } else {
+            pe::ResourceFail r = pe::ResourceFail::None;
+            std::vector<uint8_t> out;
+            if (pe::loadPackEntryV2(fixture, "anything.txt", out, &r)) {
+                std::cerr << "pack v2: an empty directory must not yield an entry\n";
+                ok = false;
+            } else if (r != pe::ResourceFail::EntryMissing) {
+                std::cerr << "pack v2: an empty directory must report EntryMissing\n";
+                ok = false;
+            }
+        }
+    }
+    // 17. A zero-length payload is a valid entry (an empty out, reason None).
+    {
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> zero;
+        zero.push_back({"empty.bin", {}});
+        std::vector<uint8_t> b;
+        pe::buildPackV2(zero, b);
+        if (!writeBinaryFixture(fixture, b)) {
+            std::cerr << "pack v2: fixture rewrite failed (zero payload)\n";
+            ok = false;
+        } else {
+            pe::ResourceFail r = pe::ResourceFail::BadFormat;
+            std::vector<uint8_t> out;
+            out.push_back(0x77);
+            if (!pe::loadPackEntryV2(fixture, "empty.bin", out, &r)) {
+                std::cerr << "pack v2: a zero-length payload is a valid entry\n";
+                ok = false;
+            } else if (!out.empty()) {
+                std::cerr << "pack v2: a zero-length payload must give an empty out\n";
+                ok = false;
+            } else if (r != pe::ResourceFail::None) {
+                std::cerr << "pack v2: a zero-length payload must report None\n";
+                ok = false;
+            }
+        }
+    }
+
+    // Restore the VALID fixture image, then remove it (self-cleanup).
+    rewrite(image);
+    removeFixture(fixture);
+    return ok;
+}
+
 // --- Cache: empty start, holds exactly the loaded entries, failure is
 // never cached (retry stays possible), returned copy is independent,
 // bytes are a SNAPSHOT (not re-read after a file change until clear),
@@ -471,13 +835,16 @@ int main() {
     const bool probePriorityOk = checkProbePriority();
     const bool textureFailureOk = checkTextureFailureHeadless();
     const bool failReasonsOk = checkResourceFailReasons();
+    const bool packV1GoldenOk = checkPackV1Golden();
+    const bool packV2Ok = checkPackV2();
     const bool cacheOk = checkCache();
     const bool packOk = checkPack();
     const bool textureLifetimeOk = checkTextureLifetime();
     pe::clearBinaryCache();
 
     if (!blobFailureOk || !blobSuccessOk || !probePriorityOk ||
-        !textureFailureOk || !failReasonsOk || !cacheOk || !packOk || !textureLifetimeOk) {
+        !textureFailureOk || !failReasonsOk || !packV1GoldenOk || !packV2Ok ||
+        !cacheOk || !packOk || !textureLifetimeOk) {
         std::cerr << "resources_test: FAILED\n";
         return 1;
     }

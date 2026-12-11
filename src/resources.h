@@ -79,6 +79,7 @@
 #include <cstdint>       // Step 101: binary blob bytes
 #include <fstream>       // Step 101: binary file reading
 #include <unordered_map> // Step 101: optional cache
+#include <utility>       // PE-AUTO-002: std::pair (pack v2 writer)
 #include <vector>        // Step 101: blob storage
 
 namespace pe {
@@ -94,11 +95,16 @@ namespace pe {
 //   ReadError    - opened but the size query or the read failed
 //                  (not deterministically triggerable in a test)
 //   BadFormat    - a candidate OPENED but the decode was rejected
+//   EntryMissing - PE-AUTO-002: a VALID pack v2 that does not contain the
+//                  requested entry (distinct from a malformed pack)
+// The enumerator VALUES are stable: None=0, FileNotFound=1, ReadError=2,
+// BadFormat=3 were shipped by PE-AUTO-001; EntryMissing is appended as 4.
 enum class ResourceFail {
     None = 0,
     FileNotFound,
     ReadError,
-    BadFormat
+    BadFormat,
+    EntryMissing
 };
 
 // --- The shared RGB load/upload pattern (Step 10 checker, extracted
@@ -266,6 +272,185 @@ inline bool loadBinaryBlobCached(const std::string& fileName, std::vector<uint8_
     return true;
 }
 inline void clearBinaryCache() { binaryCache().clear(); }
+
+// --- PE-AUTO-002 Phase 2: pack format v2 (ADDITIVE beside the v1
+// pass-through loader, which is untouched above) ---
+//
+// v2 layout (all integers little-endian):
+//   offset  size  field
+//   0       4     magic "PEPK"
+//   4       2     version  = 2 (u16)
+//   6       2     entryCount (u16)
+//   8       ...   directory, entryCount records of:
+//                 nameLen (u16), name bytes (an opaque byte string, compared
+//                 byte-for-byte; uniqueness is enforced, embedded NUL bytes
+//                 are NOT rejected),
+//                 type (u16; 0 = raw bytes; other values reserved),
+//                 offset (u32; ABSOLUTE from file start),
+//                 size   (u32)
+//   ...     data  entry payloads (a region may not overlap the directory;
+//                 two entries MAY share one data region - that is allowed by
+//                 this format and is not a rejection)
+//
+// Validation (each failure -> false with ResourceFail::BadFormat):
+//   magic/version mismatch; entryCount > 4096 (sanity cap against corrupt
+//   input); a truncated directory; nameLen == 0; a name longer than the
+//   remaining file; duplicate names; an entry whose offset+size exceeds the
+//   file; a data region that overlaps the directory. A VALID pack that simply
+//   lacks the requested entry reports ResourceFail::EntryMissing (distinct
+//   from BadFormat).
+//
+// The v1 pass-through loader above is unchanged: callers choose v2
+// explicitly by calling loadPackEntryV2. No consumer migration.
+
+struct PackEntryV2 {
+    std::string name;
+    uint16_t type = 0;
+    uint32_t offset = 0;
+    uint32_t size = 0;
+};
+
+// u16/u32 little-endian readers with bounds checks (return false on a
+// truncated read instead of reading out of range).
+inline bool readU16LE(const std::vector<uint8_t>& b, std::size_t off, uint16_t& v) {
+    if (off + 2 > b.size()) return false;
+    v = static_cast<uint16_t>(b[off]) | static_cast<uint16_t>(static_cast<uint16_t>(b[off + 1]) << 8);
+    return true;
+}
+inline bool readU32LE(const std::vector<uint8_t>& b, std::size_t off, uint32_t& v) {
+    if (off + 4 > b.size()) return false;
+    v = static_cast<uint32_t>(b[off]) |
+        (static_cast<uint32_t>(b[off + 1]) << 8) |
+        (static_cast<uint32_t>(b[off + 2]) << 16) |
+        (static_cast<uint32_t>(b[off + 3]) << 24);
+    return true;
+}
+inline void writeU16LE(std::vector<uint8_t>& b, uint16_t v) {
+    b.push_back(static_cast<uint8_t>(v & 0xFF));
+    b.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+}
+inline void writeU32LE(std::vector<uint8_t>& b, uint32_t v) {
+    b.push_back(static_cast<uint8_t>(v & 0xFF));
+    b.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    b.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
+    b.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
+}
+
+// Parse and validate a v2 pack image. On success, entries holds the whole
+// directory and the image bytes are the caller's to slice. Every rejection
+// is a real malformation the parser can observe (no invented reasons).
+inline bool parsePackV2(const std::vector<uint8_t>& bytes, std::vector<PackEntryV2>& entries, ResourceFail* reason) {
+    if (reason) *reason = ResourceFail::None;
+    entries.clear();
+    uint16_t version = 0, count = 0;
+    if (bytes.size() < 8 || bytes[0] != 'P' || bytes[1] != 'E' || bytes[2] != 'P' || bytes[3] != 'K') {
+        if (reason) *reason = ResourceFail::BadFormat;
+        return false;
+    }
+    if (!readU16LE(bytes, 4, version) || version != 2) {
+        if (reason) *reason = ResourceFail::BadFormat;
+        return false;
+    }
+    if (!readU16LE(bytes, 6, count)) {
+        if (reason) *reason = ResourceFail::BadFormat;
+        return false;
+    }
+    if (count > 4096) {
+        if (reason) *reason = ResourceFail::BadFormat;
+        return false;
+    }
+    std::size_t off = 8;
+    for (uint16_t i = 0; i < count; ++i) {
+        uint16_t nameLen = 0;
+        if (!readU16LE(bytes, off, nameLen)) {
+            if (reason) *reason = ResourceFail::BadFormat;
+            return false;
+        }
+        off += 2;
+        if (nameLen == 0 || off + nameLen > bytes.size()) {
+            if (reason) *reason = ResourceFail::BadFormat;
+            return false;
+        }
+        PackEntryV2 e;
+        e.name.assign(reinterpret_cast<const char*>(bytes.data()) + off, nameLen);
+        off += nameLen;
+        if (!readU16LE(bytes, off, e.type)) {
+            if (reason) *reason = ResourceFail::BadFormat;
+            return false;
+        }
+        off += 2;
+        if (!readU32LE(bytes, off, e.offset) || !readU32LE(bytes, off + 4, e.size)) {
+            if (reason) *reason = ResourceFail::BadFormat;
+            return false;
+        }
+        off += 8;
+        for (const PackEntryV2& prev : entries) {
+            if (prev.name == e.name) {
+                if (reason) *reason = ResourceFail::BadFormat;
+                return false;
+            }
+        }
+        entries.push_back(e);
+    }
+    // Bounds: every entry's data region must fit inside the file and must
+    // not overlap the directory (offset >= the directory end we consumed).
+    for (const PackEntryV2& e : entries) {
+        if (e.offset < off || e.size > bytes.size() || e.offset > bytes.size() - e.size) {
+            if (reason) *reason = ResourceFail::BadFormat;
+            return false;
+        }
+    }
+    return true;
+}
+
+// PE-AUTO-002 Phase 2: the v2 loader (ADDITIVE beside the v1 pass-through).
+// Reads the pack through the SAME 3-candidate probe (via loadBinaryBlob),
+// parses/validates v2, and slices the requested entry. Failure reasons:
+//   FileNotFound  — the pack file itself is missing (via loadBinaryBlob)
+//   BadFormat     — any v2 malformation (see parsePackV2)
+//   EntryMissing  — a VALID pack that does not contain entryName
+// FAILURE CONTRACT (same as the v1 loaders): a failed load leaves `out`
+// EMPTY - prior caller content is cleared, never handed back as stale data.
+inline bool loadPackEntryV2(const std::string& packFile, const std::string& entryName,
+                            std::vector<uint8_t>& out, ResourceFail* reason = nullptr) {
+    if (reason) *reason = ResourceFail::None;
+    out.clear();
+    std::vector<uint8_t> image;
+    if (!loadBinaryBlob(packFile, image, reason)) return false;
+    std::vector<PackEntryV2> entries;
+    if (!parsePackV2(image, entries, reason)) return false;
+    for (const PackEntryV2& e : entries) {
+        if (e.name == entryName) {
+            out.assign(image.begin() + e.offset, image.begin() + e.offset + e.size);
+            return true;
+        }
+    }
+    if (reason) *reason = ResourceFail::EntryMissing;
+    return false;
+}
+
+// PE-AUTO-002 Phase 2: deterministic v2 pack writer (test/creation helper).
+// Builds the exact layout parsePackV2 validates: directory first, payloads
+// after, offsets absolute, no overlaps.
+inline void buildPackV2(const std::vector<std::pair<std::string, std::vector<uint8_t>>>& entries,
+                        std::vector<uint8_t>& out) {
+    out.clear();
+    out.push_back('P'); out.push_back('E'); out.push_back('P'); out.push_back('K');
+    writeU16LE(out, 2);
+    writeU16LE(out, static_cast<uint16_t>(entries.size()));
+    std::size_t dirSize = 8;
+    for (const auto& e : entries) dirSize += 2 + e.first.size() + 2 + 4 + 4;
+    uint32_t dataOff = static_cast<uint32_t>(dirSize);
+    for (const auto& e : entries) {
+        writeU16LE(out, static_cast<uint16_t>(e.first.size()));
+        out.insert(out.end(), e.first.begin(), e.first.end());
+        writeU16LE(out, 0); // type 0 = raw bytes
+        writeU32LE(out, dataOff);
+        writeU32LE(out, static_cast<uint32_t>(e.second.size()));
+        dataOff += static_cast<uint32_t>(e.second.size());
+    }
+    for (const auto& e : entries) out.insert(out.end(), e.second.begin(), e.second.end());
+}
 
 } // namespace pe
 

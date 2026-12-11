@@ -5,10 +5,80 @@ every authorized task; every agent reads this FIRST. All values must match
 `git` at the time of the last update — `governance/preflight.ps1` enforces the
 HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
+## PE-AUTO-003 mission clock (ACTIVE)
+
+- **Mission start (UTC)**: 2026-12-11T12:27:11Z (168 h deadline: 2026-12-18T12:27Z)
+- **Phase**: 0 preflight COMPLETE (repo root D:\PureEngine; HEAD 5870342;
+  origin/main 13238239; branch main; status captured; protected + exe hashes
+  verified; disk 37.36 GB; **free RAM 0.97 GB < ~1.5 GB** — top consumer
+  dllhost PID 10100 at 2083.7 MB is NOT mission-spawned (may not terminate);
+  no stale cmake/cl/link/ctest/PureEngine processes exist; HEAVY builds
+  deferred, narrow test-target builds proceed one at a time with /m:1).
+  Gate CONTROL: DENY + log + no residue. PE-AUTO-003 + PE-AUTO-003.1
+  records registered. **Phase 1 COMPLETE (VERIFIED) — local commit pending.**
+- **Phase 1 result (PE-AUTO-003.1, VERIFIED)**: the inherited PE-AUTO-002
+  pack-v2 slice was inspected, **5 defects in its test harness were found and
+  repaired** (CWD-dependent golden pin, missing fixture dir, double
+  "assets/" prefix in the loader call, missing empty-pack/boundary cases, and
+  field offsets computed with the wrong name length — the last one meant the
+  size-bounds branch was never reached), **1 library contract fix** was made
+  (loadPackEntryV2 now clears `out` on failure), and the battery grew from
+  10 to 17 cases. Evidence: narrow build BUILD_EXIT=0; `resources_test: PASS`;
+  `ctest -C Release` **12/12**; **9 validation branches mutation-proven**
+  (magic, version, count cap, truncated directory, empty name, duplicate,
+  directory overlap, EOF overflow, EntryMissing) — each caught by its intended
+  assertion and restored by SHA-256 equality. PureEngine.exe never relinked
+  (CC187A69… unchanged). The v1 pass-through contract is unchanged and pinned
+  byte-for-byte. Two v2 branches are test-covered but NOT independently
+  mutation-observable (documented in PE-AUTO-003.1.json).
+- **Inherited-claim classification** (Phase 0):
+  - 086f80e / 79c0dab / 5870342 — **confirmed-from-repo** (real `git show --stat`
+    diffs read: 21 files/+2546, 2 files/+196, 7 files/+411).
+  - PE-AUTO-002 v2 slice — was **reported-not-verified** (never compiled); now
+    **confirmed-by-test** (VERIFIED in PE-AUTO-003.1) after the 5 repairs.
+  - Backup of the original uncommitted slice (outside the repo, still intact):
+    src/resources.h F1CE8DD177A7FABFBF9511EEDD85A29E00B1EE6CE6BD8E27994283B12CDBC24A,
+    tests/resources_test.cpp F2EA3C31A05A661BD0837B6EB05A71B9CB7C1A5EAAF84243D479FB70C5879FA1.
+- **Task queue** (PE-AUTO-003 dependency DAG, live):
+  - **A1 (P1)** Phase 1: repair + verify + commit the pack-v2 slice → **DONE
+    (verified); commit pending**
+  - A2 (P2) latent test fragility: resources_test writes 'assets/...' fixtures
+    directly, so it depends on build/assets existing (a clean build dir would
+    fail) — candidate fix: create the directory in the test
+  - B1 (P2) audit-ledger next defect: the cached-path reason overload (F1)
+  - C1 (P3) broad engineering audit of the other systems (Core/Entity/Scene/
+    Simulation/Render/Track B) for demonstrated defects only
+  - C2 (P4) per-target CWD-independence audit of the other test targets
+  - C3 (P4) owner item: governance/logs/gate.log roughly doubles per mission
+    (112933 -> 226442 bytes this run) and preflight_debug.log tripled; both
+    stayed over the Step-287 2x growth cap and were therefore NOT committed
+    (they remain in the working tree as evidence). An archive/rotation rule
+    for governance/logs/ is the clean fix — owner-visible, not agent-owned.
+
+## PE-AUTO-002 mission clock (closed)
+
+- **Mission start (UTC)**: 2026-12-11T02:27:20Z (72 h deadline: 2026-12-14T02:27Z)
+- **Phase**: 0 ✓; 1 ✓; **Phase 2 CODE COMPLETE, UNBUILT/UNTESTED** (free RAM
+  0.46–1.14 GB all session, threshold ~1.5 GB — every build attempt deferred
+  per §0; the work is written and resumable). Phase 3 ✓ (systems map).
+  Phase 4 ✓ (queue below). **RESUMABLE CHECKPOINT (2026-12-11)**: the next
+  session's FIRST action is `cmake --build build --config Release --target
+  resources_test` (delete build/Release/resources_test.obj first if the link
+  looks stale), then run resources_test.exe (expect PASS), then full ctest
+  12/12, then the Phase-2 mutations (FileNotFound branch disable → the
+  missing-blob assert; BadFormat force → the rgba assert), then commit
+  src/resources.h + tests/resources_test.cpp as the PE-AUTO-002 Phase-2
+  commit. NO re-investigation needed: the code and tests are complete.
+- **Task queue**:
+  - Q1 BUILD+RUN the Phase-2 battery (blocked on RAM) → mutations per branch
+  - Q2 cached-path reason overload (audit F1, additive)
+  - Q3 full ctest + Phase-3 boundary evidence into the record
+  - Q4 commit PE-AUTO-002 work when green
+
 ## Git state (last updated 2026-12-10, PE-AUTO-001 Phase 3 commit)
 
-- **HEAD**: `086f80e46f7fa88b54c3a8c19a267638bae88dd6` (PE-GOV-001: governance
-  foundation + gate repair — local commit, NOT pushed)
+- **HEAD**: `5870342409c174aa8a0d23098f0dfad40911c92f` (PE-AUTO-001 Phase 5:
+  handoff records + gate log evidence — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 3 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e` — all unpushed; push remains owner-held)

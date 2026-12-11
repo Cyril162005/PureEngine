@@ -1,0 +1,83 @@
+{
+  "id": "PE-AUTO-003.1",
+  "date_opened": "2026-12-11",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-AUTO-003 Phase 1: resume PE-AUTO-002.R1 - verify (and repair) the uncommitted pack-format v2 slice in src/resources.h + tests/resources_test.cpp, prove every validation branch with a deterministic test and one mutation each, keep the v1 pass-through contract byte-identical, and make ONE local verified commit",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '4. PHASE 1 RESUME PE-AUTO-002.R1 (priority over all new work)' and 'AUTHORIZED VERIFICATION TARGET (not protected): the PE-AUTO-002 agent changes in CURRENT_STATE.md, FILE_MAP.json, governance/logs/*, src/resources.h, tests/resources_test.cpp, CHANGE_RECORDS/PE-AUTO-002.json, docs/. Verify and commit if they pass; never discard them.' and 'MUTATION METHOD: for each important validation branch, alter THAT IMPLEMENTATION BRANCH via edit tool so the pin's observable inputs reach it; run the test; confirm the INTENDED assertion fires; restore by reverse edit and verify the file SHA256 equals the pre-mutation hash. NEVER restore with git checkout/restore (the work is uncommitted).'",
+  "target_files": [
+    "src/resources.h",
+    "tests/resources_test.cpp",
+    "CHANGE_RECORDS/PE-AUTO-003.1.json",
+    "CHANGE_RECORDS/PE-AUTO-002.json"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/resources.h (VERIFIED; governing docs: src/resources.h:1-70 boundary contract, PROJECT_RULING.md 2026-12-02 Section 5)",
+    "FILE_MAP.json entry tests/ (PARTIAL; governing docs: AGENTS.md:21-32 ctest gates, Blueprint/PURE_ENGINE_V3.md pin records)",
+    "PROJECT_RULING.md (2026-12-02 ruling Section 2 compatibility law: audit first, preserve interfaces, add before replace, test independently; Section 5: keep existing loaders working, add beside, do not replace)",
+    "AGENTS.md (build and verification; no unverified claims)"
+  ],
+  "existing_behaviour": "src/resources.h carries the PE-AUTO-002 pack v2 code UNCOMPILED and UNEXECUTED: ResourceFail::EntryMissing, PackEntryV2, readU16LE/readU32LE/writeU16LE/writeU32LE, parsePackV2 (magic/version/count-cap/truncated/empty-name/duplicate/bounds/directory-overlap validation), loadPackEntryV2 (FileNotFound/BadFormat/EntryMissing), buildPackV2. tests/resources_test.cpp carries the golden v1 pin (checkPackV1Golden) and the v2 battery (checkPackV2) UNRUN. Static review of the inherited diff found four defects in the TEST harness (the library code is not yet proven): (D1) checkPackV1Golden reads 'assets/beep.wav' and 'assets/prefabs/enemy.txt' with a raw CWD-relative ifstream, but ctest runs resources_test with CWD = build/ (no WORKING_DIRECTORY property in CMakeLists.txt:252), where build/assets/beep.wav does not exist -> the pin aborts before its first assert; (D2) checkPackV2 writes its fixture to 'assets/res_test_pack_v2.bin' without creating the directory -> ofstream fails -> 'fixture write failed'; (D3) checkPackV2 passes the loader the ALREADY-PREFIXED name 'assets/res_test_pack_v2.bin', so loadBinaryBlob probes 'assets/assets/...' and misses every candidate (the F2 quirk the audit recorded) -> the valid-pack case fails with FileNotFound; (D4) the v2 battery has no empty-pack and no boundary-size cases (the owner battery list in the PE-AUTO-003 Phase 1 section names them).",
+  "intended_behaviour": "src/resources.h: the v2 slice is verified byte-for-byte against the documented layout, every validation branch is proven reachable by a deterministic test, and NO public signature is removed. tests/resources_test.cpp: the v1 golden pin reads its expected bytes through a probe-aware helper so it is valid from any CWD; the v2 battery creates its own fixture directory, uses the bare fixture name for loader calls, and covers valid (x2), bad magic, bad version, duplicate name, truncated directory, bad offset, bad size, empty name, EntryMissing, missing pack, empty pack and boundary sizes. The v1 detection/behavior stays unchanged and is proven by the pin. One local commit only after the full gate is green.",
+  "dependencies": [
+    "pe::loadBinaryBlob / loadPackEntry (the v1 pass-through that must not change)",
+    "assets/beep.wav + assets/prefabs/enemy.txt (the committed fixtures)",
+    "ctest working directory = build/ (CMakeLists.txt:252, no WORKING_DIRECTORY property)",
+    "host RAM >= ~1.5 GB for the build (0.97 GB free at mission start)"
+  ],
+  "compatibility_risks": [
+    "Editing the v1 golden pin could weaken the v1 contract - the pin must stay a byte-for-byte comparison against an independent read",
+    "Adding an enumerator to ResourceFail must keep the existing enumerator values stable (None=0, FileNotFound=1, ReadError=2, BadFormat=3); EntryMissing is appended as 4",
+    "The v2 code must not reinterpret existing v1 packs: loadPackEntryV2 is opt-in and no consumer is migrated",
+    "Building resources_test must never relink PureEngine.exe"
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target resources_test -- /m:1 (narrow target, no PureEngine relink)",
+    "build/Release/resources_test.exe -> 'resources_test: PASS' (exit 0)",
+    "ctest -C Release sequential -> 12/12 (no regression in the other 11 targets)",
+    "mutation per v2 validation branch: magic, version, count-cap, truncated directory, empty name, duplicate name, offset bounds, size bounds, directory overlap, EntryMissing - each mutation must make the INTENDED assertion fire, and the file SHA256 must equal the pre-mutation hash after the reverse edit",
+    "git diff --check (exit 0) and git diff --stat (only the intended files)"
+  ],
+  "rollback": "Reverse edits only (the v2 work is uncommitted and exists nowhere else except the verified backup at C:\\Users\\Cyril\\AppData\\Local\\Temp\\opencode\\pe_auto_003_backup, manifest sha256 src/resources.h=F1CE8DD177A7FABFBF9511EEDD85A29E00B1EE6CE6BD8E27994283B12CDBC24A, tests/resources_test.cpp=F2EA3C31A05A661BD0837B6EB05A71B9CB7C1A5EAAF84243D479FB70C5879FA1). NO git checkout/restore/reset on these two files before the commit exists.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/resources.h",
+      "tests/resources_test.cpp",
+      "CHANGE_RECORDS/PE-AUTO-003.1.json"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target resources_test -- /m:1  (VS 17 2022, cmake at C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\cmake.exe) -> BUILD_EXIT=0",
+      "cd build && .\\Release\\resources_test.exe -> 'resources_test: PASS', RESOURCES_TEST_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0",
+      "python: sha256 src/resources.h / tests/resources_test.cpp / build\\Release\\PureEngine.exe after every mutation restore",
+      "git --no-pager diff --check -> exit 0",
+      "git --no-pager status --short -uall -> only the intended files + the protected standing modification (assets/hostile_default.txt) and the protected Testing/ tree"
+    ],
+    "results": [
+      "STATIC REVIEW of the inherited (never-compiled) PE-AUTO-002 diff found 5 defects, all in the TEST harness (the library code behaved per its own contract in every observed case): D1 the golden v1 pin read 'assets/beep.wav' and 'assets/prefabs/enemy.txt' with a raw CWD-relative ifstream, but ctest runs resources_test with CWD = build/ (CMakeLists.txt:252 sets no WORKING_DIRECTORY) where build/assets/beep.wav does NOT exist -> the pin aborted before its first assert; D2 the v2 battery wrote its fixture to 'assets/res_test_pack_v2.bin' without creating the directory -> ofstream failed -> 'fixture write failed'; D3 the v2 battery passed the loader the ALREADY-PREFIXED name, so loadBinaryBlob probed 'assets/assets/...' and missed every candidate -> the valid-pack case failed with FileNotFound; D4 the battery had no empty-pack and no boundary-size cases (named in the PE-AUTO-003 Phase 1 list); D5 the 'bad offset'/'bad size' field positions were computed with the wrong name length (11 instead of 12), so BOTH cases actually corrupted the offset field and the size-bounds branch was never reached.",
+      "REPAIRS (test-only, additive): the golden pin now compares the loader against an INDEPENDENT implementation of the documented probe contract (readFirstCandidate - same candidate order, first open wins, CWD-independent); writeBinaryFixture writes the binary fixture into the CWD's assets/ (falling back to ../assets/) and the loader is always called with the BARE name; the field positions are computed from the actual name length (v2OffsetFieldPos/v2SizeFieldPos); the battery grew to 17 cases (valid x2 + replace-prior-content, magic, version, duplicate, truncated directory, empty name, name beyond EOF, directory overlap, data past EOF, absurd size, entry-count cap 4097, EntryMissing, missing pack, empty pack file, valid empty directory, zero-length payload).",
+      "LIBRARY FIX (one, additive, no signature change): loadPackEntryV2 now clears `out` on entry, so a failed load leaves it EMPTY - the same failure contract the v1 loaders keep (resources.h:47-49). Pinned by the 'missing pack must empty prior out content' and 'a failed entry lookup must empty out' asserts.",
+      "COMMENT HONESTY (no behavior change): the ResourceFail comment now lists EntryMissing and pins the enumerator VALUES (None=0..BadFormat=3 unchanged, EntryMissing appended as 4); the v2 layout comment now states that names are opaque byte strings (embedded NUL is NOT rejected) and that two entries MAY share one data region (only a DIRECTORY overlap is rejected) - the previous comment overstated both rules.",
+      "BUILD + RUN: the narrow resources_test target built clean (BUILD_EXIT=0, only resources_test.cpp recompiled; PureEngine.exe never relinked - SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D unchanged) and the battery PASSES (resources_test: PASS, exit 0).",
+      "FULL GATE: ctest -C Release -> 12/12 (100% tests passed, 0 failed, exit 0).",
+      "MUTATIONS: 9 validation branches mutated one at a time via the edit tool; each mutation made the INTENDED assertion fire, and after the reverse edit the file SHA-256 equalled the pre-mutation baseline DCC73A7ECDAC6F5633AE1105FEF60B79DA55C65118B6BD39410C537537BAF259 EVERY time: M-a magic (caught: 'magic mismatch must reject the load'); M-b version (caught: 'version mismatch must reject the load'); M-c entry-count cap (caught: 'entry-count cap must report BadFormat'); M-d truncated directory - `return false` -> `break` (caught: 'truncated directory must report BadFormat'); M-e empty name (caught: 'empty name must report BadFormat'); M-g duplicate names (caught: 'duplicate names must report BadFormat'); M-h directory-overlap bound - the `e.offset < off` clause deleted (caught: 'data overlapping the directory must reject the load'); M-i EOF-overflow bound - `bytes.size() - e.size` -> `bytes.size()` (caught: 'entry data past EOF must reject the load'); M-j EntryMissing reason assignment removed (caught: 'valid-pack missing entry must report EntryMissing').",
+      "FIRST RUN of the repaired battery found TWO defects in the new test code itself, which the implementation did not have: the 'entry data past EOF' case used size=6 against a 61-byte file whose first entry starts at 52 - that size still fits inside the file (it only overlaps the next entry, which this format explicitly allows), so the case asserted the wrong thing; and expectBad left the MALFORMED image in the fixture, so the following 'valid-pack missing entry' case loaded the wrong pack. Both were fixed (size -> 10, and expectBad now restores the valid image) before the green run. The failure was kept in the record, not erased.",
+      "M-b ATTEMPT 1 WAS A BAD MUTATION and is kept on the record: `version != 2` -> `version >= 2` rejects the VALID v2 pack as well, so the intended 'version mismatch' assertion never fired (five unrelated assertions fired instead). It was reverted and re-targeted as `version < 2`, which accepts both v2 and v3 and fires exactly the intended assertion.",
+      "v1 COMPATIBILITY: the v1 pass-through contract is unchanged and pinned byte-for-byte by the golden pin (pack hit = the pack file's own bytes with entryName ignored; fallback = entryName as a direct file; both missing = false with an empty out). No consumer migration: loadPackEntryV2 is opt-in and nothing calls it yet."
+    ],
+    "failures": [
+      "M-b attempt 1 (`version >= 2`) did not fire the intended assertion (see results) - reverted, re-targeted, and caught on the corrected mutation. The failed attempt is kept, never erased.",
+      "The first repaired-battery run failed with two test-code defects ('entry data past EOF' asserted the wrong thing; expectBad left a malformed fixture behind) - both fixed before the green run.",
+      "NOT independently mutation-proven, by construction (test-covered, reason recorded): (1) the name-length-overflow clause `off + nameLen > bytes.size()` - removing it makes the parser read the name out of bounds and then fail on the FOLLOWING field read, which reports the SAME reason (BadFormat), so no observable difference exists; (2) the size-underflow guard `e.size > bytes.size()` - every mutation that accepts an absurd size lets the slice run far past the end of the image (an out-of-bounds read by construction). Both branches are covered by deterministic tests ('name beyond EOF', 'absurd entry size'); no mutation can separate them from their neighbours without creating undefined behaviour."
+    ],
+    "git_checkpoint": "5870342409c174aa8a0d23098f0dfad40911c92f (base; this work is committed on top of it - see the PE-AUTO-003 mission record for the new commit hash)",
+    "remaining_risks": [
+      "ReadError remains NOT PROVEN (no portable deterministic trigger; unchanged from PE-AUTO-001)",
+      "The v2 format has NO production consumer yet - the slice is an opt-in boundary addition, verified by its own tests only",
+      "Two v2 validation branches are test-covered but not independently mutation-observable (documented above)",
+      "The duplicate-name check is O(n^2) over the directory (4097 entries measured fine on this host, but it is a linear-scan design)"
+    ],
+    "final_status": "VERIFIED"
+  }
+}

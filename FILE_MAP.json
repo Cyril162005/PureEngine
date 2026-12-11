@@ -1,7 +1,7 @@
 {
   "$comment": "FILE_MAP \u2014 path -> governing documents. Indexed by PE-GOV-001 (2026-12-05). Directory-level entries first; individual files only where they differ from their directory. knowledge_status: VERIFIED = inspected at last_verified_revision; PARTIAL = partially inspected (regions); UNKNOWN = not inspected. Never mark VERIFIED without inspection. Protected entries are governed by owner rulings and are never written by agents.",
-  "last_updated": "2026-12-10",
-  "last_updated_by": "PE-AUTO-001",
+  "last_updated": "2026-12-11",
+  "last_updated_by": "PE-AUTO-003",
   "entries": [
     {
       "path": "src/",
@@ -181,11 +181,12 @@
       "invariants": [
         "ctest 12/12 is the standing gate",
         "Mutation protocol: restore by pathspec, REBUILD, verify src/ diff empty (FINDINGS 59 lesson)",
-        "Tests are never weakened to pass; survivors are findings, not failures to hide"
+        "Tests are never weakened to pass; survivors are findings, not failures to hide",
+        "A test must be CWD-independent: ctest runs the test targets with CWD = build/ (no WORKING_DIRECTORY property), so a raw CWD-relative asset read misses the repo bundle - use the boundary's probe or an independent probe implementation"
       ],
       "associated_tests": [],
       "change_risk": "medium",
-      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "last_verified_revision": "5870342409c174aa8a0d23098f0dfad40911c92f",
       "knowledge_status": "PARTIAL"
     },
     {
@@ -574,20 +575,39 @@
       "path": "src/resources.h",
       "governing_documents": [
         "src/resources.h:1-70 (the boundary contract: PROBE/FAILURE/CACHE/OWNERSHIP)",
+        "src/resources.h (the PE-AUTO-002/003 pack v2 layout + validation rules, added beside the v1 pass-through)",
         "PROJECT_RULING.md (the 2026-12-02 ruling Section 5: Resource System boundary + verification debt is the first engineering target)"
       ],
       "architectural_area": "engine/resources",
-      "purpose": "Resource loading boundary: 3-candidate CWD probe, texture loaders (GL name or 0), binary blob + pack loader + optional cache (Step 14/101)",
+      "purpose": "Resource loading boundary: 3-candidate CWD probe, texture loaders (GL name or 0), binary blob + pack loader + optional cache (Step 14/101), and the additive pack format v2 (parsePackV2/loadPackEntryV2/buildPackV2)",
       "dependencies": ["stb_image.h (declared here, defined once in stb_impl.cpp)", "glad/gl.h"],
       "invariants": [
         "Header-only, no resources.cpp, no CMakeLists.txt change (:35-39)",
         "Failure paths make NO GL calls (headless-safe, :47-51)",
         "Returning 0/false keeps the caller-owns pattern (deleting GL name 0 is a safe no-op, :29-33)",
-        "A failed load never enters the cache (:47-49)"
+        "A failed load never enters the cache (:47-49)",
+        "A failed load leaves `out` EMPTY (the v1 and v2 loaders share this contract)",
+        "The v1 pack pass-through is unchanged: pack hit = the pack file's own bytes, entryName ignored; v2 is opt-in via loadPackEntryV2 and has no consumer yet",
+        "ResourceFail enumerator values are stable: None=0, FileNotFound=1, ReadError=2, BadFormat=3; EntryMissing=4 was appended"
       ],
       "associated_tests": ["resources_test", "hostile_data_test (checkResourceSystem)"],
       "change_risk": "medium",
-      "last_verified_revision": "086f80e46f7fa88b54c3a8c19a267638bae88dd6",
+      "last_verified_revision": "5870342409c174aa8a0d23098f0dfad40911c92f",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "docs/",
+      "governing_documents": [
+        "PROJECT_RULING.md (the compatibility law governs any documented design)",
+        "AGENTS.md (reporting expectations: no unverified claims)"
+      ],
+      "architectural_area": "docs",
+      "purpose": "Mission-produced engineering documents (audit ledgers, design notes) — evidence for change records",
+      "dependencies": [],
+      "invariants": ["No unverified claims; every issue cites file:line; the SKIP LEDGER stays explicit"],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "5870342409c174aa8a0d23098f0dfad40911c92f",
       "knowledge_status": "VERIFIED"
     },
     {
