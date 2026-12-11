@@ -1,0 +1,95 @@
+{
+  "id": "PE-AUTO-003.3",
+  "date_opened": "2026-12-11",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Remove the undefined behaviour in the F-04 collision-flag contract: a runtime entity spawn (the debug console's spawn_prefab) can leave the per-entity flag vector shorter than the entity list, and the shipped Release build then reads one element past the end of the vector inside Renderer::drawWorld",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '5. BROAD ENGINEERING (after Phase 1 is verified or safely checkpointed) ... DEBUG by root cause: reproduce -> diagnose -> expected behaviour -> smallest fix -> regression test that fails before and passes after -> build affected targets -> focused + integration tests -> diff review -> record.' and '6. CONTINUOUS QUEUE ... P2 existing subsystem defects' and '7. RECORDS: Register a change record BEFORE modifying (PE-AUTO-003.x: system, subsystem, problem, evidence, justification, authorized files, interfaces preserved, dependencies, plan, tests, acceptance, rollback, result).'",
+  "target_files": [
+    "src/renderer.h",
+    "src/lifecycle.h",
+    "src/main.cpp",
+    "tests/hostile_data_test.cpp",
+    "CHANGE_RECORDS/PE-AUTO-003.3.json"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/renderer.h (PARTIAL; invariants: 'F-04 assert: entities.size() == colliding.size() every drawWorld call', 'CRLF line endings - edit tools must not rewrite endings')",
+    "FILE_MAP.json entry src/main.cpp (VERIFIED; purpose: game loop + console command registrations)",
+    "FILE_MAP.json entry tests/hostile_data_test.cpp (PARTIAL; associated tests: checkDraw2DContract PINs 1-8)",
+    "FILE_MAP.json entry src/ (the lifecycle boundary lives under it)",
+    "src/gamestate.h:78 (drawsWorld: every state except MENU draws the world)",
+    "src/scene.h:230-240 (spawnEntity appends; the index-stable lifecycle contract)",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)"
+  ],
+  "existing_behaviour": "The per-entity collision-flag vector `colliding` is owned by the arcade game loop (src/main.cpp:794). It is rebuilt from zero every SIMULATING frame inside the PLAYING/PLAYING_ALT branch (main.cpp:2017: `colliding.assign(activeScene->entities.size(), 0)`), so in those states the F-04 contract (entities.size() == colliding.size(), asserted in src/renderer.h:453) always holds. The debug console, however, is pumped in PAUSED as well (main.cpp:1901, deliberately: 'frozen-world debugging'), and its `spawn_prefab` command appends an entity to the active scene (main.cpp:1060, pe::spawnEntity -> scene.h:236 push_back). PAUSED does NOT simulate, so the flag vector is NOT rebuilt there: after the spawn the entity list holds N+1 entries while the flag vector still holds N. The draw path draws the world in every state except MENU (pe::drawsWorld, gamestate.h:78), so the very same PAUSED frame calls `renderer.drawWorld(..., activeScene->entities, colliding)` (main.cpp:2230) with N+1 entities and N flags. Inside the draw loop the tint lookup is `if (colliding[i])` (renderer.h:600), indexed by the entity index - one element past the end of the std::vector<char>. The F-04 assert at renderer.h:453 is the ONLY guard and NDEBUG is defined in the Release build, so the SHIPPED PureEngine.exe performs a heap-buffer-overflow READ (undefined behaviour; the new entity's tint comes from adjacent memory). A Debug build aborts on the assert instead. The other drawWorld callers are consistent: games/pong/pong.cpp:112/271 sizes the flags to the entity count and never grows the list; games/platformer/platformer.cpp:545-547 re-assigns the flags immediately before the draw ('entity count never changes - no spawn/remove'). pe::spawnEntity is called from src/main.cpp ONLY at the console command (line 1060) and pe::removeEntity has no caller outside the tests, so the console spawn is the only live path that grows the entity list while the world is drawn.",
+  "intended_behaviour": "The F-04 contract holds on every frame, in every state: the flag vector is always 1:1 with the entity list. Three additive, behaviour-preserving changes: (1) src/lifecycle.h gains `resizeFlagsToCount(flags, count)` beside the existing `flagsForCount` - it keeps the buffer in step with the entity list (the existing flags are PRESERVED, new slots are zeroed), so the lifecycle boundary keeps owning the 'one char per entity' responsibility; (2) src/main.cpp calls it right after the console's spawn, which is the root cause - the flags grow with the entity list, and PAUSED keeps the frozen tints of the entities that were already there; (3) src/renderer.h looks the flag up through a bounds-checked static helper (`Renderer::collisionFlagAt`), so that even a caller that violates the contract can never read out of bounds - a missing flag means 'not colliding'. The F-04 assert stays exactly as it is: it remains the debug-build contract check, and the Release build no longer has undefined behaviour. No public signature changes, no consumer migration, no CMake change, no gameplay change.",
+  "dependencies": [
+    "pe::drawsWorld (gamestate.h) - the draw path every state except MENU",
+    "pe::spawnEntity (scene.h) - the only runtime growth path",
+    "pe::flagsForCount (lifecycle.h) - the existing flag-sizing expression",
+    "the debug console (src/console.h) - pumped in PLAYING, PAUSED and MENU"
+  ],
+  "compatibility_risks": [
+    "No interface changes: the two new helpers are additive; every existing signature and behaviour is unchanged",
+    "The PAUSED frozen tint must survive a console spawn: resizeFlagsToCount PRESERVES the existing flags (it does not zero them), so the frozen tints are unchanged",
+    "src/renderer.h has a documented CRLF line-ending invariant ('edit tools must not rewrite endings'): the edits must not rewrite the file's line endings",
+    "The draw loop is the hot path: the bounds check is one comparison per entity and replaces a raw index",
+    "src/main.cpp is compiled ONLY into PureEngine.exe, which this mission must never relink: the change is verified by an object-only compile (MSBuild ClCompile target, no link); PureEngine.exe must stay byte-identical (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D)",
+    "The new tests run inside hostile_data_test, which already owns a hidden-window GL context for the drawWorld PINs - no new dependency, no new CMake target"
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0 (compiles renderer.h, lifecycle.h and the new checks)",
+    "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0",
+    "NEW HEADLESS CHECK: Renderer::collisionFlagAt - in-range hit, in-range miss, OUT-OF-RANGE index -> false (no read past the vector), empty vector -> false",
+    "NEW HEADLESS CHECK: pe::resizeFlagsToCount - grow keeps the existing flags and zero-fills the new slot; shrink truncates; from empty -> all zero",
+    "NEW GL PIN (in the existing checkDraw2DContract harness): drawWorld with 2 entities and a 1-element flag vector -> entity 0 is still red (colliding) and entity 1 keeps its green tint (a missing flag means NOT colliding)",
+    "MUTATION PROOF: M-1 remove the bounds check in collisionFlagAt -> the headless check must FAIL; M-2 make resizeFlagsToCount zero the existing flags -> the headless check must FAIL; each restored by the reverse edit with SHA-256 equality",
+    "OBJECT-ONLY COMPILE of src/main.cpp (MSBuild /t:ClCompile, no link) -> exit 0, and PureEngine.exe SHA-256 unchanged",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Reverse the four edits (renderer.h, lifecycle.h, main.cpp, hostile_data_test.cpp); no git checkout/restore is needed before the commit exists, and no engine behaviour depends on the new helpers. The record is the rollback plan.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/renderer.h",
+      "src/lifecycle.h",
+      "src/main.cpp",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.3.json"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (461 s; only hostile_data_test.cpp recompiled; PureEngine.exe never relinked)",
+      "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (run twice: 44.63 s total, then 10.19 s total on an idle host - the earlier 180 s was memory thrash)",
+      "MSBuild build\\PureEngine.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=x64 /m:1 -> CLCOMPILE_EXIT=0, 250 s (OBJECT-ONLY: src/main.cpp compiles, NO link step runs)",
+      "sha256 build\\Release\\PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D before and after (UNCHANGED - the mission never relinks it)",
+      "sha256 of src/renderer.h / src/lifecycle.h / src/main.cpp / tests/hostile_data_test.cpp after every mutation restore (all four MATCH their pre-mutation baselines)",
+      "git --no-pager diff --check -> exit 0; the diff touches ONLY the three engine files, the one test file, FILE_MAP.json and the record"
+    ],
+    "results": [
+      "DEFECT CONFIRMED by source reading (not inferred): the collision-flag buffer `colliding` is owned by the arcade game loop (src/main.cpp:794) and is rebuilt from zero only inside the SIMULATING branch (main.cpp:2017). The debug console is pumped in PAUSED as well (main.cpp:1901, deliberately - 'frozen-world debugging'), and its spawn_prefab command appends an entity (main.cpp:1060 -> pe::spawnEntity -> scene.h:236 push_back). PAUSED does not simulate, so the buffer is NOT rebuilt there: after the spawn the entity list holds N+1 entries and the buffer still holds N. pe::drawsWorld is true for every state except MENU (gamestate.h:78), so the SAME PAUSED frame calls renderer.drawWorld(..., entities, colliding) (main.cpp:2230) with N+1 entities and N flags. The tint lookup `if (colliding[i])` (renderer.h:600, before the fix) is indexed by the entity index - one element past the end of the std::vector<char>. The F-04 assert (renderer.h:453) is the only guard and NDEBUG is defined in the Release build (build/hostile_data_test.vcxproj:168/175 and the same flags for PureEngine), so the SHIPPED PureEngine.exe performs a heap-buffer-overflow READ (undefined behaviour; the new entity's tint comes from adjacent memory). A Debug build aborts on the assert instead. pe::spawnEntity is called from src/main.cpp ONLY at that console command, and pe::removeEntity has no caller outside the tests, so the console spawn is the only live path that grows the entity list while the world is drawn. The other drawWorld callers are consistent: games/pong/pong.cpp:112/271 sizes the flags to the entity count and never grows the list; games/platformer/platformer.cpp:545-547 re-assigns the flags immediately before the draw ('entity count never changes - no spawn/remove').",
+      "FIX, three additive changes, no signature changed and no consumer migrated: (1) src/lifecycle.h gains `resizeFlagsToCount(flags, count)` beside the existing `flagsForCount` - it keeps the buffer in step with the entity list (the EXISTING flags are preserved, so PAUSED keeps the last PLAYING frame's frozen tint, and a new slot starts zeroed); (2) src/main.cpp calls it right after the console's spawn - the root cause, one line plus its comment; (3) src/renderer.h reads the flag through a new bounds-checked static helper `Renderer::collisionFlagAt(flags, index)`, so that even a caller that breaks the contract can never read out of bounds - a missing flag means 'not colliding'. The F-04 assert stays exactly as it is: it remains the debug-build contract check, and the Release build no longer has undefined behaviour. The renderer doc block (THE RULES) was updated to state the bounds-checked lookup.",
+      "FILE_MAP: src/lifecycle.h had NO entry (the directory entry src/ is knowledge_status UNKNOWN), so the governance gate refused the first edit with 'knowledge_status UNKNOWN - document the file first'. The file was then INSPECTED IN FULL (all 157 lines read) and an explicit FILE_MAP entry was added (purpose, dependencies, invariants, change_risk, knowledge_status VERIFIED, last_verified_revision 870785ad) before the edit was retried. That is the PE-GOV-001 loop working as designed, not a bypass.",
+      "BUILD + RUN: the narrow hostile_data_test target builds clean (BUILD_EXIT=0, 461 s) and the suite PASSES ('hostile_data_test: PASS', exit 0). The full standing gate is 12/12 (CTEST_EXIT=0).",
+      "src/main.cpp is compiled ONLY into PureEngine.exe, which this mission must never relink, so the change was verified by an OBJECT-ONLY compile: `MSBuild build\\PureEngine.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=x64 /m:1` compiled main.cpp (and the other PureEngine TUs) with CLCOMPILE_EXIT=0 in 250 s and performed NO link step. build/PureEngine.dir/Release/main.obj was rewritten (1,814,970 bytes, 22:40:25) and build/Release/PureEngine.exe is byte-identical (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D before and after). The shipped executable therefore still contains the PRE-FIX code until the owner next links it - recorded, not hidden.",
+      "MUTATIONS: 3 branches mutated one at a time via the edit tool; each mutation made the INTENDED assertion fire, and after the reverse edit the file SHA-256 equalled the pre-mutation baseline EVERY time (renderer.h 322861CD5BC891C668F31FFD3234638D8DF7FFE5FD7C27DDE52807E7FBF12886, lifecycle.h 495E74383B8BF6843C971917C36384E50C96C515D422713CFD8DA88A7DDB6056, main.cpp 945489AFC16AC769D7EB770F9ABE26F105F6B063B78B3658A6FB2C4BB4278A24, tests/hostile_data_test.cpp 3713A5B23E1D7768BCD5B799F87D3301625B80BBE896A50D4F4D7BEF2FA587B2). M-1 `collisionFlagAt` - a missing flag forced to 'colliding' (caught: 'a flag past the end must read as NOT colliding (no out-of-bounds read)', 'an empty flag vector must read as NOT colliding', 'the flag lookup must not read past the end of the vector'). M-2 `collisionFlagAt` - the bounds check removed entirely (`flags[index] != 0`): the test process DIED with an ACCESS VIOLATION (exit 0xC0000005) - the mutation reproduces the memory-safety defect itself, not merely a wrong value. M-3 `resizeFlagsToCount` - the existing flags zeroed (`flags.assign(count, 0)` instead of `flags.resize(count, 0)`) (caught: 'resizeFlagsToCount must keep the existing flags and zero-fill the new slots', 'resizeFlagsToCount must truncate to the new count', 'a runtime spawn must keep the frozen flags and start the new slot at zero').",
+      "NO GL PIN WAS ADDED for the short-vector case, on purpose: the F-04 assert is a DEBUG-build contract check, so a GL pin that deliberately violates the 1:1 contract would abort a Debug build of the test target. The renderer-level evidence is instead the existing draw2d PIN set (checkDraw2DContract), which exercises the colliding -> red override path and still passes unchanged - the lookup change is behaviour-preserving for a correctly sized buffer.",
+      "The new headless check uses a CANARY to make the out-of-bounds case deterministically observable without a sanitizer: a flags vector that was SHRUNK to size 0 keeps its old bytes in the spare capacity, so an unbounded lookup reads the old 1 and reports 'colliding'. The canary depends on the implementation detail that std::vector keeps the buffer on resize - documented in the test comment; a sanitizer build would be the stronger tool and is not available on this host.",
+      "The bound semantics are now pinned: a missing flag means 'not colliding' - the same answer a zeroed flag gives, and the honest one for an entity the collision scan has not reached yet. That is also the correct PAUSED semantics: a just-spawned entity is not colliding until the next PLAYING frame's scan says so."
+    ],
+    "failures": [
+      "The first attempt to edit src/lifecycle.h was DENIED by the governance gate: 'knowledge_status UNKNOWN - document the file first' (the file had no FILE_MAP entry and the src/ directory entry is UNKNOWN). The file was inspected in full and a FILE_MAP entry was added before retrying. The failed attempt is kept on the record.",
+      "M-2 (the bounds check removed) did not produce a clean assertion failure - it produced a hard ACCESS VIOLATION (exit 0xC0000005) inside the test process. That is a CATCH (the mutation is detected and the run fails), and it is the strongest possible evidence for the defect class, but the crash means the failure is reported as a crash rather than as a named assertion. Recorded as such.",
+      "The standing gate's wall-clock time varied by more than an order of magnitude between runs on the same binaries (180.68 s -> 44.63 s -> 10.19 s total). The cause is host load, not the change: the 180 s run was taken while the machine was at ~0.5 GB free RAM and thrashing. All runs reported 12/12 and exit 0. No performance claim is made from these numbers beyond the observation itself."
+    ],
+    "git_checkpoint": "870785ad6685ffa6038b6558ba92b927a28bc160 (base; this fix is committed on top of it - the commit hash is recorded in CURRENT_STATE.md)",
+    "remaining_risks": [
+      "The shipped build/Release/PureEngine.exe still contains the PRE-FIX code (the mission never relinks it). The source fix is verified; the executable needs the owner's next link to pick it up. The out-of-bounds read is therefore still reachable in the CURRENT shipped binary until then.",
+      "The other audit findings from the same sweep (F-2 events once-reentrancy, F-3 sandbox-vs-static, F-4 debug AABB overlay, F-5 mesh-attach atomicity, F-6 friction decay reversal, F-7 destroyAll name reset, F-8 broadphase negative-key UB) are NOT fixed by this step - they are queued separately and each needs its own record.",
+      "The canary in the new check depends on std::vector keeping the buffer when it is shrunk; a future STL that zeroes the spare capacity would make that one assertion vacuous (the other three out-of-range assertions would still hold)."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

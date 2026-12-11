@@ -110,7 +110,8 @@
       "invariants": [
         "CRLF line endings (mixed with LF historically - edit tools must not rewrite endings)",
         "registerMesh refuses scene-owned ids (:758-767); attachSceneMeshes is the only range commit (:792-798)",
-        "F-04 assert: entities.size() == colliding.size() every drawWorld call"
+        "F-04 assert: entities.size() == colliding.size() every drawWorld call",
+        "The collision-flag LOOKUP is bounds-checked (Renderer::collisionFlagAt): a flag vector shorter than the entity list can never be read past its end, and a missing flag means not colliding (PE-AUTO-003.3)"
       ],
       "associated_tests": [
         "hostile_data_test (checkDraw2DContract PINs 1-8, mesh registry/occlusion/depth/leak checks)",
@@ -136,7 +137,8 @@
       ],
       "invariants": [
         "The only file-driven scene load route: savedata/scene_dump.txt via scene_reload (:1489)",
-        "Console '_' charset support is the FIX-362-CONSOLE contract (1323823)"
+        "Console '_' charset support is the FIX-362-CONSOLE contract (1323823)",
+        "The console's spawn_prefab grows the entity list, so it must keep the per-entity collision-flag buffer 1:1 with it (pe::resizeFlagsToCount) - the F-04 contract the renderer draws from (PE-AUTO-003.3)"
       ],
       "associated_tests": [
         "hostile_data_test (dropcam/checkDropCamFit parse main.cpp source)",
@@ -145,6 +147,33 @@
       "change_risk": "high",
       "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
       "knowledge_status": "PARTIAL"
+    },
+    {
+      "path": "src/lifecycle.h",
+      "governing_documents": [
+        "AGENTS.md:41-45 (the expected code structure: src/lifecycle.h is the entity lifecycle boundary)",
+        "src/lifecycle.h:1-49 (the boundary header: WHAT this boundary is and is NOT)",
+        "src/renderer.h:373-374 (the F-04 contract the flag buffer serves: one flag per entity)"
+      ],
+      "architectural_area": "engine/lifecycle",
+      "purpose": "Entity lifecycle boundary: buildInitialEntities (the six constructions, order is contract), resetEntities (the snapshot-restoration assignment - the ONLY removal semantics), flagsForCount (the per-entity collision-flag sizing expression), ArcadeRole (the game-side role identities)",
+      "dependencies": [
+        "entity.h (the pure data type)",
+        "hostile_data.h (the one-current-archetype defaults used at startup)"
+      ],
+      "invariants": [
+        "Header-only, no lifecycle.cpp, no CMakeLists.txt change",
+        "Free functions in namespace pe; the boundary owns NO state and makes NO decisions about WHEN a reset happens or what an entity MEANS (that stays game meaning in main.cpp)",
+        "main.cpp OWNS the collections (entities, initialEntities, colliding); resetGame stays ONE atomic block",
+        "No ECS, no registry, no component scheduler, no object pool, no generational handles, no spawning/destruction machinery (the v1.1 freeze guardrails)",
+        "The entity INDEX conventions are load-bearing across the project (0 = player, 1-2 = scenery, 3+ = hostiles) - creation ORDER is part of the contract"
+      ],
+      "associated_tests": [
+        "hostile_data_test (lifecycle, prefab spawn and flag checks)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "870785ad6685ffa6038b6558ba92b927a28bc160",
+      "knowledge_status": "VERIFIED"
     },
     {
       "path": "src/console.h",

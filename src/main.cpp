@@ -1058,6 +1058,14 @@ if (clip != animations.end()) {
             pe::Vec3 pos(0.0f, 0.0f, 0.0f);
             pe::Entity e = pe::instantiatePrefab(p, pos);
             pe::spawnEntity(*activeScene, e);
+            // F-04: the collision-flag buffer is 1:1 with the entity list.
+            // The spawn grew the list, so the flags must grow with it -
+            // resizeFlagsToCount keeps the flags that are already there
+            // (PAUSED holds the last PLAYING frame's frozen tint) and
+            // starts the new slot at zero. Without this, a spawn while
+            // PAUSED (the console pumps there too) left the buffer one
+            // element short and the draw read past its end.
+            pe::resizeFlagsToCount(colliding, activeScene->entities.size());
             // Step 122: same resolution loop body as activateScene's Step 106 keep.
             pe::Entity& spawned = activeScene->entities.back();
             if (!spawned.currentClipName.empty()) {

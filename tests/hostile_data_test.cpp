@@ -11919,6 +11919,107 @@ static bool checkMeshCommitAtomicity() {
 // End Step 362 pins
 // ======================================================================
 
+// ======================================================================
+// PE-AUTO-003.3: the F-04 collision-flag contract
+// ======================================================================
+// The draw path reads ONE collision flag per entity (src/renderer.h).
+// The CALLER contract is 1:1 (flags 1:1 with the entity list), and the
+// LOOKUP is bounds-checked so a caller that breaks the contract can
+// never read past the end of the flag vector.
+//
+// The defect this pins: the debug console's spawn_prefab appends an
+// entity, and the console pumps while PAUSED - where the flag buffer is
+// NOT rebuilt (it is rebuilt only in the simulating frames). The buffer
+// was therefore one element SHORT of the entity list, and the shipped
+// Release build (NDEBUG compiles the F-04 assert out) read one element
+// past the end of the vector.
+static bool checkCollisionFlagContract() {
+    bool ok = true;
+
+    // --- The lookup is bounds-checked, and a missing flag means
+    //     "not colliding" ---
+    {
+        const std::vector<char> flags = {1, 0};
+        if (!pe::Renderer::collisionFlagAt(flags, 0)) {
+            std::cerr << "the flag lookup must report a SET flag\n";
+            ok = false;
+        }
+        if (pe::Renderer::collisionFlagAt(flags, 1)) {
+            std::cerr << "the flag lookup must report a CLEAR flag\n";
+            ok = false;
+        }
+        if (pe::Renderer::collisionFlagAt(flags, 2)) {
+            std::cerr << "a flag past the end must read as NOT colliding (no out-of-bounds read)\n";
+            ok = false;
+        }
+        const std::vector<char> empty;
+        if (pe::Renderer::collisionFlagAt(empty, 0)) {
+            std::cerr << "an empty flag vector must read as NOT colliding\n";
+            ok = false;
+        }
+        // The CANARY: a flags vector that was SHRUNK keeps its old bytes
+        // in the spare capacity. A lookup that reads past the end sees
+        // the old 1 and reports "colliding"; the bounds-checked lookup
+        // must report "not colliding". (MSVC's std::vector keeps the
+        // buffer; a sanitizer build would be the stronger tool.)
+        std::vector<char> canary = {1, 1, 1};
+        canary.resize(0);
+        if (pe::Renderer::collisionFlagAt(canary, 0)) {
+            std::cerr << "the flag lookup must not read past the end of the vector\n";
+            ok = false;
+        }
+    }
+
+    // --- The buffer follows the entity list ---
+    {
+        std::vector<char> flags = {1, 0, 1};
+        pe::resizeFlagsToCount(flags, 5);
+        if (flags.size() != 5 || flags[0] != 1 || flags[1] != 0 || flags[2] != 1 ||
+            flags[3] != 0 || flags[4] != 0) {
+            std::cerr << "resizeFlagsToCount must keep the existing flags and zero-fill the new slots\n";
+            ok = false;
+        }
+        pe::resizeFlagsToCount(flags, 2);
+        if (flags.size() != 2 || flags[0] != 1 || flags[1] != 0) {
+            std::cerr << "resizeFlagsToCount must truncate to the new count\n";
+            ok = false;
+        }
+        std::vector<char> fresh;
+        pe::resizeFlagsToCount(fresh, 3);
+        if (fresh.size() != 3 || fresh[0] != 0 || fresh[1] != 0 || fresh[2] != 0) {
+            std::cerr << "resizeFlagsToCount must build an all-zero buffer\n";
+            ok = false;
+        }
+    }
+
+    // --- The console spawn path, end to end (the defect's own scenario) ---
+    {
+        pe::Scene scene;
+        scene.entities.push_back(pe::Entity(pe::Vec3(0.0f, 0.0f, 0.0f), 0.0f,
+                                           pe::Vec3(1, 1, 1),
+                                           pe::Vec3(0.5f, 0.5f, 0.0f), 0));
+        scene.entities.push_back(pe::Entity(pe::Vec3(1.0f, 0.0f, 0.0f), 0.0f,
+                                           pe::Vec3(1, 1, 1),
+                                           pe::Vec3(0.5f, 0.5f, 0.0f), 0));
+        std::vector<char> flags = pe::flagsForCount(scene.entities.size());
+        flags[0] = 1;  // the first entity is colliding (the frozen tint)
+        pe::spawnEntity(scene, pe::Entity(pe::Vec3(2.0f, 0.0f, 0.0f), 0.0f,
+                                          pe::Vec3(1, 1, 1),
+                                          pe::Vec3(0.5f, 0.5f, 0.0f), 0));
+        // WITHOUT the resize the buffer stays at 2 while the list holds 3.
+        pe::resizeFlagsToCount(flags, scene.entities.size());
+        if (flags.size() != scene.entities.size()) {
+            std::cerr << "a runtime spawn must keep the flag buffer 1:1 with the entity list\n";
+            ok = false;
+        }
+        if (flags[0] != 1 || flags[1] != 0 || flags[2] != 0) {
+            std::cerr << "a runtime spawn must keep the frozen flags and start the new slot at zero\n";
+            ok = false;
+        }
+    }
+    return ok;
+}
+
 int main() {
     // PE-AUTO-003.2: the fixture directory must be created BY THIS TARGET,
     // before any check runs. CTest runs this target with CWD = build/
@@ -12135,6 +12236,7 @@ int main() {
     const bool fontDrawOk = checkFontDrawLayout();
     const bool digitUvOk = checkDigitUvAtlas();
     const bool dropCamFitOk = checkDropCamFit();
+    const bool collisionFlagOk = checkCollisionFlagContract();
 
     if (!validOk || !missingKeyOk || !malformedOk || !emptyListOk || !missingFileOk ||
         !tilemapValidOk || !tilemapMalformedOk || !tilemapCollideOk ||
@@ -12158,7 +12260,7 @@ int main() {
         !platLevelsOk || !platLandingOk || !platSwitchOk || !platGoalOk ||
         !platClimbOk || !inputEdgesOk ||         !volumeClampOk || !muteToggleOk || !perSoundVolumeOk ||
         !musicVolumeIndepOk || !preInitGuardsOk || !volumeMatrixOk || !audioDeviceLifecycleOk ||
-        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !fontDrawOk || !digitUvOk || !dropCamFitOk ||
+        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk ||
         // Step 362 pins
         !meshChainOk || !meshCollOk || !meshReloadOk || !meshDupOk || !meshAssignOk ||
         !meshRejectOk || !meshShrinkOk || !meshStartupOk || !meshConflictOk ||

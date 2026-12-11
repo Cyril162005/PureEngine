@@ -15,7 +15,10 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   no stale cmake/cl/link/ctest/PureEngine processes exist; HEAVY builds
   deferred, narrow test-target builds proceed one at a time with /m:1).
   Gate CONTROL: DENY + log + no residue. PE-AUTO-003 + PE-AUTO-003.1
-  records registered. **Phase 1 COMPLETE (VERIFIED) — local commit pending.**
+  records registered. **Phase 1 COMPLETE (VERIFIED, committed as 2e480ef);
+  Phase 2 (broad engineering loop) ACTIVE — PE-AUTO-003.2 and PE-AUTO-003.3
+  VERIFIED and committed (870785a), the audit ledger is in
+  docs/engine_audit_2026-12-11.md.**
 - **Phase 1 result (PE-AUTO-003.1, VERIFIED)**: the inherited PE-AUTO-002
   pack-v2 slice was inspected, **5 defects in its test harness were found and
   repaired** (CWD-dependent golden pin, missing fixture dir, double
@@ -58,8 +61,35 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     WORKING_DIRECTORY=build/Release and their POST_BUILD creates their
     assets/ directory → unaffected.
   - B1 (P2) audit-ledger next defect: the cached-path reason overload (F1)
-  - C1 (P3) broad engineering audit of the other systems (Core/Entity/Scene/
-    Simulation/Render/Track B) for demonstrated defects only
+  - **C1 (P3, DONE)** the broad engineering audit of the other systems
+    (Core/Entity/Scene/Simulation/Render/Track B) is COMPLETE: 8 candidate
+    defects, each with a concrete triggering scenario, are recorded in
+    `docs/engine_audit_2026-12-11.md` with their status and disposition.
+    **F-1 (the F-04 flag-vector contract → an out-of-bounds read in
+    `drawWorld`, reachable from the shipped binary via a console spawn while
+    PAUSED) was fixed and verified under PE-AUTO-003.3**: the flag buffer now
+    follows the entity list (`pe::resizeFlagsToCount`), the lookup is
+    bounds-checked (`Renderer::collisionFlagAt`), `src/main.cpp` was verified
+    by an OBJECT-ONLY compile (no link; PureEngine.exe byte-identical), the
+    new headless check passes, the full gate is 12/12, and 3 mutations were
+    each caught (the bounds-check removal reproduced an ACCESS VIOLATION).
+    **F-2..F-8 remain CONFIRMED (source) and NOT FIXED** — each needs its
+    own change record.
+  - C1.1 (P2, NEXT) F-2: `EventBus::once()` unsubscribes AFTER the handler
+    runs → a re-entrant emit recurses forever (stack overflow). The events
+    header claims a re-entrant emit is safe, so the contract is currently
+    false. Headless, deterministic, trivial to pin.
+  - C1.2 (P2) F-8: `broadphaseGrid` left-shifts a NEGATIVE signed value
+    (undefined behaviour) — cast to `std::uint64_t` before shifting.
+  - C1.3 (P2) F-6: the ground-friction decay is unclamped, so a large
+    `friction * dt * 25` REVERSES the horizontal velocity.
+  - C1.4 (P3) F-5: `commitMeshAttach` can half-commit (the registry and the
+    scene table are swapped before the entity-index check).
+  - C1.5 (P3) F-3: `resolveSandboxPairs` never resolves a Sandbox body
+    against a non-Sandbox static.
+  - C1.6 (P3) F-4: `Renderer::drawAABBs` ignores `alive` and uses the local
+    position for parented entities.
+  - C1.7 (P4) F-7: `Renderer::destroyAll()` never resets `aabbVAO`/`aabbVBO`.
   - C2 (P4) per-target CWD-independence audit — DONE (folded into A2/A2b)
   - C3 (P4) owner item: governance/logs/gate.log roughly doubles per mission
     (112933 -> 226442 bytes this run) and preflight_debug.log tripled; both
@@ -87,16 +117,21 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-10, PE-AUTO-001 Phase 3 commit)
+## Git state (last updated 2026-12-11, PE-AUTO-003.3)
 
-- **HEAD**: `2e480ef82debf78f560a5b54424c930207386d01` (PE-AUTO-003 Phase 1: pack
-  format v2 verified + repaired — local commit, NOT pushed)
+- **HEAD**: `870785ad6685ffa6038b6558ba92b927a28bc160` (PE-AUTO-003.2: the
+  standing ctest gate made reproducible from a clean build directory —
+  local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 3 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
-  PE-GOV-001 `086f80e` — all unpushed; push remains owner-held)
-- **Working tree**: clean except ` M assets/hostile_default.txt` (protected)
-  and any in-flight PE-AUTO-001 Phase 4 edits (src/resources.h +
-  tests/resources_test.cpp under the PE-AUTO-001 change record).
+- **Ahead/behind**: ahead 7 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+  PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
+  PE-AUTO-003.2 `870785a`, and the earlier local commits — all unpushed;
+  push remains owner-held)
+- **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
+  the protected `Testing/` tree, the two over-cap governance logs
+  (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left
+  uncommitted on purpose, see queue item C3) and the in-flight
+  PE-AUTO-003.3 work.
 
 ## PE-AUTO-001 progress (2026-12-10)
 

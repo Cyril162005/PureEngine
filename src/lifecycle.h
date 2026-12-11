@@ -153,6 +153,17 @@ inline std::vector<char> flagsForCount(std::size_t count) {
     return std::vector<char>(count, 0);
 }
 
+// --- Keep a per-entity collision-flag buffer in step with the entity list ---
+// The F-04 contract (src/renderer.h): one flag per entity, 1:1 with the
+// entity list. When the list grows (a runtime spawn) or shrinks, the
+// buffer must follow it. The EXISTING flags are PRESERVED - PAUSED keeps
+// the last PLAYING frame's frozen tint, so a resize must never zero them -
+// and a new slot starts zeroed (a fresh entity is not colliding until the
+// next collision scan says so). The CALLER still owns the buffer.
+inline void resizeFlagsToCount(std::vector<char>& flags, std::size_t count) {
+    flags.resize(count, 0);
+}
+
 } // namespace pe
 
 #endif // PUREENGINE_LIFECYCLE_H

@@ -371,7 +371,10 @@ public:
     //
     // THE RULES (in draw order of concern, not call order):
     //   - F-04: entities.size() == colliding.size() — flags 1:1 with
-    //     entities, asserted every drawWorld call.
+    //     entities, asserted every drawWorld call. The flag LOOKUP is
+    //     bounds-checked (collisionFlagAt): the assert is compiled out
+    //     in a Release build, so a caller that breaks the contract must
+    //     never turn into an out-of-bounds read of the flag vector.
     //   - Step 49 depth sort: a stable_sort of INDEX permutations by
     //     entity.depth; entities/colliding never reorder in place (the
     //     colliding[] lookup addresses by ORIGINAL index). Ties keep
@@ -417,6 +420,21 @@ public:
         setLightUniforms(lights, projection * view);
         drawWorldInternal(projection, view, entities, colliding,
                           litProgram, litTransformLocation, litColorLocation, &lights);
+    }
+
+    // --- F-04: the collision flag of one entity, read safely ---
+    // The CALLER contract is one flag per entity (flags 1:1 with the
+    // entity list) - asserted at the top of drawWorldInternal, and kept
+    // by the callers (main.cpp sizes the buffer with pe::flagsForCount /
+    // pe::resizeFlagsToCount; the games size it right before the draw).
+    // The LOOKUP is bounds-checked anyway: the assert is compiled out in
+    // a Release build (NDEBUG), so a caller that breaks the contract must
+    // not turn into an out-of-bounds READ of the flag vector. A flag that
+    // is not there means "not colliding" - the same answer a zeroed flag
+    // gives, and the honest one for an entity the collision scan has not
+    // reached yet.
+    static bool collisionFlagAt(const std::vector<char>& flags, std::size_t index) {
+        return index < flags.size() && flags[index] != 0;
     }
 
 private:
@@ -596,8 +614,10 @@ private:
                 // --- Collision tint + per-entity tint (Step 86) ---
                 // colliding overrides to red; otherwise use Entity.tint (white by
                 // default, Particle.color for particles) — burst path unchanged.
+                // The lookup is bounds-checked (F-04): a flag vector shorter
+                // than the entity list can never be read past its end.
                 float r = entity.tint.x, g = entity.tint.y, b = entity.tint.z;
-                if (colliding[i]) { r = 1.0f; g = 0.0f; b = 0.0f; }
+                if (collisionFlagAt(colliding, i)) { r = 1.0f; g = 0.0f; b = 0.0f; }
 
                 Vec3 wp = (entity.parentIndex != -1) ? worldPosition(entities, i) : entity.position;
                 drawInfos.push_back({mvp, {r, g, b}, wp});
