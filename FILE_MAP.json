@@ -202,6 +202,39 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/physics.h",
+      "governing_documents": [
+        "AGENTS.md:41-45 (the expected code structure: src/physics.h is the physics boundary - gravity, impulse resolve, statics, character controller)",
+        "src/physics.h:1-24 (the boundary header: WHAT this boundary is and is NOT)",
+        "src/physics.h:271-307 (the Step 233 Sandbox-scope contract: Sandbox-vs-Sandbox AND Sandbox-vs-static via the SAME resolveCollision path)",
+        "src/physics.h:560-588 (the Step 220 ground-friction contract: a tile with friction > 0 DECAYS the horizontal velocity per substep)"
+      ],
+      "architectural_area": "engine/physics",
+      "purpose": "Physics boundary: header-only free functions - world gravity, applyGravity, integrate, resolveCollision (the normal/friction impulse path), resolveSandboxPairs (the sandbox-scoped all-pairs pass), sweptMoveAndCollide, checkGrounded / groundFrictionAt, updateCharacterController (+ the fixed-substep wrapper) and applyPhysicsFixed. Stateless: no class, no scheduler, no persistent force accumulation (massless model)",
+      "dependencies": [
+        "entity.h (the Entity type and its physics fields)",
+        "math/vec3.h (Vec3 is the only vector type - there is no Vec2)",
+        "collision.h (aabbOverlap, sweptAABB - the geometry the resolve path shares)",
+        "lifecycle.h (ArcadeRole::Sandbox - the pair selection; the engine stores roleId as an opaque int)"
+      ],
+      "invariants": [
+        "Header-only, no physics.cpp, no CMakeLists.txt change",
+        "Free functions in namespace pe; the boundary owns NO state and schedules NOTHING",
+        "resolveSandboxPairs resolves ONLY the Sandbox-scoped pairs: the dynamic side must be a Sandbox body, and a static/kinematic partner of ANY role is resolved against it (the sandbox-vs-static promise) - a dynamic body of another role is never part of the pass (that would break the catch mechanic)",
+        "Ground friction may only REDUCE the horizontal speed: the decay factor (friction * dt * 25) is clamped to [0, 1] so a large dt cannot REVERSE the velocity",
+        "resolveCollision is the ONLY resolve path - no bespoke resolve math anywhere in the boundary",
+        "The default-call detection (restitution == 0.5f) and the RESTING_VEL flow are contract - the explicit 0.5f in the sandbox path keeps them intact",
+        "gravityScale 0 = inert (the default every existing entity gets); the massless model has no persistent acceleration field",
+        "The character controller's byte-identical paths stay byte-identical: the pre-existing resolve order (horizontal force -> gravity -> integrate -> horizontal resolve -> vertical resolve -> grounded check) and the useSwept opt-in"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkTileResolve, checkSandboxResolve, checkBounceRestHeights, checkCharacterController*, checkGrounded*)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "cc0a69722c9cfafb7d0e3f1091e7c45c4b4d79ab",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"

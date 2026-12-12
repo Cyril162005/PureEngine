@@ -1,0 +1,91 @@
+{
+  "id": "PE-AUTO-003.5",
+  "date_opened": "2026-12-12",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Fix the two confirmed defects in the physics boundary that the broad audit found: (F-6) the ground-friction decay is unclamped, so a large dt flips the horizontal velocity instead of decaying it; (F-3) resolveSandboxPairs never resolves a Sandbox body against a static that is not itself tagged Sandbox, so the documented Sandbox-vs-static promise is false",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '5. BROAD ENGINEERING (after Phase 1 is verified or safely checkpointed) ... DEBUG by root cause: reproduce -> diagnose -> expected behaviour -> smallest fix -> regression test that fails before and passes after -> build affected targets -> focused + integration tests -> diff review -> record.' and '6. CONTINUOUS QUEUE ... P2 existing subsystem defects' and '7. RECORDS: Register a change record BEFORE modifying (PE-AUTO-003.x: system, subsystem, problem, evidence, justification, authorized files, interfaces preserved, dependencies, plan, tests, acceptance, rollback, result).'",
+  "target_files": [
+    "src/physics.h",
+    "tests/hostile_data_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.5.json"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/ (the physics boundary lives under it; UNKNOWN - an explicit src/physics.h entry is added by this step, after a full read of the file)",
+    "FILE_MAP.json entry tests/hostile_data_test.cpp (PARTIAL; the physics checks: checkTileResolve, checkSandboxResolve, checkBounceRestHeights)",
+    "src/physics.h:271-307 (the Sandbox-scope contract: 'Sandbox-vs-Sandbox, Sandbox-vs-static via the SAME resolveCollision path')",
+    "src/physics.h:560-588 (the Step 220 ground-friction contract: 'decays the horizontal velocity per substep')",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)"
+  ],
+  "existing_behaviour": "F-6 (the friction decay): src/physics.h:584 - `character.velocity.x -= character.velocity.x * wall.friction * dt * 25.0f;` The decay factor is friction * dt * 25. The shipped platformer uses the fixed wrapper with 1/60 substeps and friction 0.8, so the factor is 0.333 and the slide decays as documented. The VARIABLE-dt path is a public API of the boundary, and there the factor is unbounded: friction 0.8 with dt 0.1 gives a factor of 2.0, so `vx -= vx * 2.0` turns +1.0 into -1.0 - the character slides BACKWARDS. The line's own comment says the tile 'decays the horizontal velocity', and a decay may only reduce the speed.\n\nF-3 (the Sandbox scope): src/physics.h:283-307 - resolveSandboxPairs is documented as resolving 'ONLY the Sandbox-role pairs (Sandbox-vs-Sandbox, Sandbox-vs-static) via the SAME resolveCollision path'. The implementation filters BOTH sides by role: the outer loop keeps only a Sandbox body that is neither static nor kinematic, and the inner loop skips every b whose roleId is not Sandbox (`if (b.roleId != static_cast<int>(ArcadeRole::Sandbox)) continue;`). A static that is not tagged Sandbox (roleId 0, the Entity default) is therefore never resolved against: the Sandbox body passes straight through it. The statics in the shipped arcade all carry roleId 3 (main.cpp:1182), which is why the hole has never been visible.",
+  "intended_behaviour": "F-6: the ground friction may only REDUCE the horizontal speed. The decay factor is clamped to [0, 1]: at the extreme the slide stops (factor 0) instead of reversing. The normal path keeps the original expression byte-for-byte, so the shipped platformer behaviour (factor 0.333 at 1/60) is unchanged to the last bit.\n\nF-3: a Sandbox body is resolved against a static/kinematic body of ANY role, as the contract promises. A dynamic body of another role is still not part of the pass (the Sandbox scope stays exactly as it is), and the sandbox-vs-sandbox behaviour is untouched. In the shipped arcade this changes nothing: the only static in the scene (main.cpp:1175-1182) is tagged Sandbox, and the platformer does not call resolveSandboxPairs at all.\n\nNo signature changes, no consumer migration, no CMake change, no gameplay change.",
+  "dependencies": [
+    "pe::resolveCollision (the SAME path both fixes use - no bespoke resolve math)",
+    "pe::checkGrounded (the friction scan's contact geometry)",
+    "the platformer's fixed-substep wrapper (the shipped path, unchanged by the F-6 fix)"
+  ],
+  "compatibility_risks": [
+    "F-6 must leave the shipped path byte-identical: the original expression is kept verbatim in the non-clamped branch, and the clamped branch only fires when friction * dt * 25 > 1 (the shipped path is 0.333).",
+    "F-3 widens the set of pairs the sandbox pass resolves: a Sandbox body now also collides with a non-Sandbox static. In the shipped arcade there is no such static (the ground is tagged Sandbox), so the shipped behaviour is unchanged; the change only closes the hole for any other consumer.",
+    "The F-3 change must NOT pull non-Sandbox DYNAMIC bodies into the pass - the sandbox scope (and with it the catch mechanic the comment explains) must stay exactly as it is.",
+    "src/physics.h has no FILE_MAP entry (the src/ directory entry is UNKNOWN), so it is inspected in full and documented before the first edit."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0",
+    "NEW HEADLESS CASE (F-6, in checkTileResolve): with friction 0.8 and dt 0.1 the horizontal velocity must NOT reverse and must still decay",
+    "NEW HEADLESS CASE (F-3, in checkSandboxResolve): a Sandbox body overlapping a static with the DEFAULT role (0) must be pushed out of it (no pass-through)",
+    "MUTATION PROOF: M-1 remove the friction clamp -> the F-6 case must FAIL (the velocity reverses); M-2 restore the inner role filter -> the F-3 case must FAIL (the bodies still overlap); each restored by the reverse edit with SHA-256 equality",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Reverse the two edits in src/physics.h (each is a small, self-contained block) and remove the two new test cases; no git checkout/restore is needed before the commit exists.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/physics.h",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.5.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/engine_audit_2026-12-11.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (653 s)",
+      "cd build && .\\\\Release\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (35.69 s after the physics-dependent test targets were rebuilt; 85.11 s on the final run with PureEditor0 + core_link_probe rebuilt too)",
+      "cmake --build build --config Release --target PureEditor0 core_link_probe -- /m:1 -> BUILD_EXIT=0 (162 s) - both targets include physics.h (PureEditor0 via editor0_core.h -> simulation.h -> physics.h; core_link_probe via pe_core.cpp), so their binaries were stale until this rebuild",
+      "MSBuild build\\\\PureEngine.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=x64 /m:1 -> EXIT=0 (OBJECT-ONLY: main.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\Platformer.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: platformer.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\Pong.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: pong.cpp compiles, NO link step runs)",
+      "sha256 build\\\\Release\\\\PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED - the mission never relinks it)",
+      "sha256 src/physics.h and tests/hostile_data_test.cpp after each mutation restore -> A6C174F1CDDDF935B5F5B3268E7E6BB428EA6E66DE5083542950F26CE6BEB1E6 and 15A6DF04D66BDB0310D3E5956075DB5C305A86AC951D6E6A77699529A765B086 (both MATCH their pre-mutation baselines)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "F-6 CONFIRMED by source reading and by the new test: src/physics.h:584 (pre-fix) - `character.velocity.x -= character.velocity.x * wall.friction * dt * 25.0f;` The decay factor (friction * dt * 25) is unbounded. With friction 0.8 and dt 0.1 the factor is 2.0, so `vx -= vx * 2.0` turns +5 into -5 and -5 into +5: the slide REVERSES and the character runs backwards. The line's own comment says the tile 'decays the horizontal velocity', and a decay may only reduce the speed. The shipped path (the platformer's fixed-substep wrapper at 1/60, factor 0.333) is unaffected - this is a public-API defect on the variable-dt path.",
+      "F-6 FIX: the decay factor is computed once and compared with 1.0. The normal branch keeps the ORIGINAL expression byte-for-byte (`character.velocity.x -= character.velocity.x * wall.friction * dt * 25.0f;`), so the shipped path is unchanged to the last bit; the over-clamped branch (factor > 1) stops the slide (velocity.x = 0) instead of reversing it. The clamp is the [0, 1] factor clamp: at factor 1 the velocity is 0, and no input can produce a sign flip.",
+      "F-3 CONFIRMED by source reading and by the new test: src/physics.h:283-307 (pre-fix) - resolveSandboxPairs is documented as resolving 'ONLY the Sandbox-role pairs (Sandbox-vs-Sandbox, Sandbox-vs-static)', but the inner loop skipped EVERY b whose roleId was not Sandbox (`if (b.roleId != static_cast<int>(ArcadeRole::Sandbox)) continue;`). A static carrying the plain Entity default role (0) was therefore never resolved against and a Sandbox body passed straight through it. The statics in the shipped arcade all carry roleId 3 (main.cpp:1182), which is why the hole was never visible.",
+      "F-3 FIX: a static/kinematic partner is now resolved against the Sandbox body REGARDLESS of its role; a DYNAMIC partner must still be a Sandbox body (`if (!b.isStatic && !b.isKinematic && b.roleId != static_cast<int>(ArcadeRole::Sandbox)) continue;`). The Sandbox scope is therefore preserved exactly - no dynamic Player or Hostile is pulled into the pass, so the catch mechanic (the reason the pass is scoped, per the file's own comment) is untouched. The new test pins that too.",
+      "NEW REGRESSION CASES (headless, no GL): F-6 in checkTileResolve - with friction 0.8 and dt 0.1 a rightward slide (5) and a leftward slide (-5) must both end at 0 with NO sign flip; F-3 in checkSandboxResolve - a Sandbox body overlapping a static with roleId 0 must be pushed out (pe::aabbOverlap false afterwards), the static must not move, and a DYNAMIC non-Sandbox partner must still NOT be resolved (the sandbox scope is unchanged).",
+      "MUTATION PROOF (2 branches, one at a time, restored by the reverse edit with SHA-256 equality): M-1 - the friction clamp replaced by the unclamped expression in the else branch: the F-6 case FAILED with 'Ground friction must not REVERSE the horizontal velocity (got -5)' and 'Ground friction must not REVERSE a leftward slide (got 5)', HDT_EXIT=1. M-2 - the inner role filter restored to the original `if (b.roleId != static_cast<int>(ArcadeRole::Sandbox)) continue;`: the F-3 case FAILED with 'A Sandbox body must be pushed out of a non-Sandbox static', HDT_EXIT=1, while the F-6 case still passed (each mutation is caught by its own assertion).",
+      "FILE_MAP: src/physics.h had NO entry (the src/ directory entry is knowledge_status UNKNOWN), so the governance gate refused the first edit with 'knowledge_status UNKNOWN - document the file first'. The file was then INSPECTED IN FULL (all 656 lines read) and an explicit FILE_MAP entry was added (purpose, dependencies, the Sandbox-scope and friction-clamp invariants, associated tests, knowledge_status VERIFIED) before the edit was retried. That is the PE-GOV-001 loop working as designed, not a bypass.",
+      "BUILD + RUN: the narrow hostile_data_test target builds clean (BUILD_EXIT=0, 653 s) and the suite PASSES ('hostile_data_test: PASS', exit 0). The two other gate targets that include physics.h (PureEditor0, core_link_probe) were rebuilt so the 12/12 gate runs against the NEW header, not a stale binary. The full standing gate is 12/12 (CTEST_EXIT=0).",
+      "CONSUMER COMPILES: every consumer of physics.h compiles with the change. PureEngine (main.cpp -> simulation.h -> physics.h), Platformer (platformer.cpp) and Pong (pong.cpp) were each verified by an OBJECT-ONLY compile (MSBuild /t:ClCompile, no link step) with exit 0. build/Release/PureEngine.exe is byte-identical (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D) - the mission never relinks it, so the shipped executable still carries the PRE-FIX code until the owner next links it.",
+      "NO SIGNATURE CHANGED, no consumer migrated, no CMakeLists.txt edit, no new dependency, no gameplay change. Both fixes are inside existing function bodies of the existing boundary."
+    ],
+    "failures": [
+      "The mutation M-1 needed one extra build cycle: the first M-1 edit replaced the clamped else-branch with the unclamped expression, but an intermediate edit (a cosmetic reformat of the F-3 condition) was made and then reverted before the M-2 mutation was applied. The sequence was: M-1 (clamp removed) -> caught; restore M-1; cosmetic reformat of the F-3 condition (no behaviour change) -> replaced by the real M-2 mutation (the original role filter) -> caught; restore M-2. The final file SHA-256 equals the pre-mutation baseline, so no mutation residue remains. The cosmetic edit was never built or run on its own.",
+      "The F-6 clamp changes the observable result of the variable-dt path for factor > 1: the slide now stops at 0 instead of reversing. That is the intended contract change (a decay may only reduce the speed), but it IS a behaviour change on that path - recorded here rather than presented as a no-op. The shipped path (factor 0.333) is bit-identical."
+    ],
+    "git_checkpoint": "cc0a69722c9cfafb7d0e3f1091e7c45c4b4d79ab (base; this fix is committed on top of it - the commit hash is recorded in CURRENT_STATE.md)",
+    "remaining_risks": [
+      "The shipped build/Release/PureEngine.exe still contains the PRE-FIX code (the mission never relinks it). The source fix is verified; the executable needs the owner's next link to pick it up. The F-3 pass-through and the F-6 velocity reversal are therefore still reachable in the CURRENT shipped binary until then.",
+      "The F-3 fix widens the set of pairs the sandbox pass resolves: a Sandbox body now also collides with a non-Sandbox static. In the shipped arcade there is no such static (the ground is tagged Sandbox, main.cpp:1182), so the shipped behaviour is unchanged; the change only closes the hole for any other consumer.",
+      "The other audit findings (F-4 drawAABBs, F-5 commitMeshAttach half-commit, F-7 destroyAll name reset, F-8 broadphase negative-key UB) remain CONFIRMED (source) and NOT FIXED; each is queued separately in CURRENT_STATE.md."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

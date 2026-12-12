@@ -17,8 +17,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   Gate CONTROL: DENY + log + no residue. PE-AUTO-003 + PE-AUTO-003.1
   records registered. **Phase 1 COMPLETE (VERIFIED, committed as 2e480ef);
   Phase 2 (broad engineering loop) ACTIVE — PE-AUTO-003.2 (870785a),
-  PE-AUTO-003.3 (d367984) and PE-AUTO-003.4 VERIFIED; the audit ledger is
-  in docs/engine_audit_2026-12-11.md.**
+  PE-AUTO-003.3 (d367984), PE-AUTO-003.4 (cc0a697) and PE-AUTO-003.5
+  VERIFIED; the audit ledger is in docs/engine_audit_2026-12-11.md.**
 - **Day-boundary re-verification (2026-12-12T00:02Z)**: the protected
   baselines still match — Testing/HarnessA.txt 55F63F8A,
   Testing/HarnessB.txt A89E23D3, agent_evidence/row7_before.txt +
@@ -84,7 +84,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     new headless check passes, the full gate is 12/12, and 3 mutations were
     each caught (the bounds-check removal reproduced an ACCESS VIOLATION).
     **F-2..F-8 remain CONFIRMED (source) and NOT FIXED** — each needs its
-    own change record.
+    own change record. **F-2 (PE-AUTO-003.4), F-6 and F-3 (PE-AUTO-003.5)
+    are now fixed and VERIFIED**; F-4, F-5, F-7 and F-8 remain open.
   - C1.1 (P2, DONE) F-2: `EventBus::once()` unsubscribed AFTER the handler
     ran, so a handler that emitted its own type re-entered the wrapper and
     recursed until the stack overflowed — while the events header promises
@@ -96,12 +97,27 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     is 12/12. The events header now states the rule.
   - C1.2 (P2, NEXT) F-8: `broadphaseGrid` left-shifts a NEGATIVE signed value
     (undefined behaviour) — cast to `std::uint64_t` before shifting.
-  - C1.3 (P2) F-6: the ground-friction decay is unclamped, so a large
-    `friction * dt * 25` REVERSES the horizontal velocity.
+  - C1.3 + C1.5 (P2, DONE together — same boundary, same record)
+    F-6 + F-3: **both fixed and verified under PE-AUTO-003.5 (VERIFIED)**.
+    F-6: the ground-friction decay factor (friction * dt * 25) was
+    unbounded, so friction 0.8 with dt 0.1 (factor 2.0) turned the slide
+    +5 into −5 — the character ran backwards. The factor is now clamped to
+    [0, 1] with the original expression kept byte-for-byte in the normal
+    branch (the shipped platformer path, factor 0.333 at 1/60, is
+    bit-identical). F-3: `resolveSandboxPairs` skipped every static whose
+    roleId was not Sandbox, so a Sandbox body passed straight through a
+    static carrying the plain Entity default role — the documented
+    Sandbox-vs-static promise was false. A static/kinematic partner is now
+    resolved regardless of role; a DYNAMIC partner must still be a Sandbox
+    body, so the sandbox scope (and the catch mechanic) is unchanged. Two
+    headless cases pin both fixes plus the unchanged scope; both mutations
+    were caught by their own assertions (the removed clamp gave −5/+5, the
+    restored role filter left the bodies overlapping). The full gate is
+    12/12 with the physics-dependent test targets rebuilt, and
+    PureEngine/Platformer/Pong were verified by object-only compiles
+    (no link; PureEngine.exe byte-identical CC187A69).
   - C1.4 (P3) F-5: `commitMeshAttach` can half-commit (the registry and the
     scene table are swapped before the entity-index check).
-  - C1.5 (P3) F-3: `resolveSandboxPairs` never resolves a Sandbox body
-    against a non-Sandbox static.
   - C1.6 (P3) F-4: `Renderer::drawAABBs` ignores `alive` and uses the local
     position for parented entities.
   - C1.7 (P4) F-7: `Renderer::destroyAll()` never resets `aabbVAO`/`aabbVBO`.
@@ -134,15 +150,14 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-11, PE-AUTO-003.3 commit)
 
-- **HEAD**: `d3679843726aafb1da5f5bc1953967f1f46fa747` (PE-AUTO-003.3: the F-04
-  flag-vector contract fixed — the out-of-bounds read in `drawWorld` is gone
-  from the source, and the broad audit ledger is in
-  docs/engine_audit_2026-12-11.md — local commit, NOT pushed)
+- **HEAD**: `cc0a69722c9cfafb7d0e3f1091e7c45c4b4d79ab` (PE-AUTO-003.4:
+  `EventBus::once()` is now safe under a re-entrant emit — local commit,
+  NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 8 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 9 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
-  PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, and the earlier local
-  commits — all unpushed; push remains owner-held)
+  PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
+  and the earlier local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

@@ -9065,6 +9065,53 @@ static bool checkSandboxResolve() {
             ok = false;
         }
     }
+    // PE-AUTO-003.5 (F-3): the Sandbox-vs-STATIC promise. A dynamic
+    // Sandbox body must be resolved against a static that is NOT tagged
+    // Sandbox (the plain Entity default role, 0). Before the fix the
+    // inner filter required roleId == Sandbox, so this static was
+    // skipped entirely and the Sandbox body passed straight through it.
+    {
+        std::vector<pe::Entity> pair;
+        pe::Entity body(pe::Vec3(0.0f, 0.0f, 0.0f), 0.0f, pe::Vec3(1,1,1));
+        body.halfExtents = pe::Vec3(0.5f, 0.5f, 0.5f);
+        body.roleId = 3;             // Sandbox
+        pe::Entity wall(pe::Vec3(0.5f, 0.0f, 0.0f), 0.0f, pe::Vec3(1,1,1));
+        wall.halfExtents = pe::Vec3(0.5f, 0.5f, 0.5f);
+        wall.isStatic = true;
+        wall.roleId = 0;             // the plain Entity default role
+        pair.push_back(body);
+        pair.push_back(wall);
+        if (!pe::aabbOverlap(pair[0], pair[1])) {
+            std::cerr << "The F-3 setup must start with an overlap\n"; ok = false;
+        }
+        pe::resolveSandboxPairs(pair);
+        if (pe::aabbOverlap(pair[0], pair[1])) {
+            std::cerr << "A Sandbox body must be pushed out of a non-Sandbox static\n";
+            ok = false;
+        }
+        // The static never moves: the resolve is one-sided.
+        if (!assertFloatClose(pair[1].position.x, 0.5f)) {
+            std::cerr << "The static must not move during the resolve\n"; ok = false;
+        }
+        // The Sandbox scope is unchanged: a DYNAMIC body of another role
+        // is still not part of the pass (the catch mechanic depends on it).
+        {
+            std::vector<pe::Entity> dynamicPair;
+            pe::Entity sbody(pe::Vec3(0.0f, 0.0f, 0.0f), 0.0f, pe::Vec3(1,1,1));
+            sbody.halfExtents = pe::Vec3(0.5f, 0.5f, 0.5f);
+            sbody.roleId = 3;         // Sandbox
+            pe::Entity player(pe::Vec3(0.5f, 0.0f, 0.0f), 0.0f, pe::Vec3(1,1,1));
+            player.halfExtents = pe::Vec3(0.5f, 0.5f, 0.5f);
+            player.roleId = 0;        // Player - a DYNAMIC non-Sandbox body
+            dynamicPair.push_back(sbody);
+            dynamicPair.push_back(player);
+            pe::resolveSandboxPairs(dynamicPair);
+            if (!pe::aabbOverlap(dynamicPair[0], dynamicPair[1])) {
+                std::cerr << "The sandbox pass must NOT resolve a dynamic non-Sandbox body\n";
+                ok = false;
+            }
+        }
+    }
     return ok;
 }
 
@@ -9299,6 +9346,40 @@ static bool checkTileResolve() {
         pe::updateCharacterController(c, {tile}, dt60, false);
         if (!(c.velocity.x < 4.9f && c.velocity.x > 3.0f)) {
             std::cerr << "Default tile friction must decay the slide\n"; ok = false;
+        }
+    }
+    // PE-AUTO-003.5 (F-6): the friction decay may only REDUCE the speed.
+    // With friction 0.8 and dt 0.1 the raw decay factor is 2.0, so the
+    // unclamped expression `vx -= vx * 2.0` turns +5 into -5 - the slide
+    // REVERSES and the character runs backwards. The factor is clamped
+    // to [0, 1]: the slide stops instead of reversing. (The shipped path
+    // - friction 0.8 at 1/60, factor 0.333 - is the branch above and is
+    // unchanged; the case below only exercises the over-clamped one.)
+    {
+        pe::Entity c, tile;
+        makeSetup(c, tile, 0.8f, 0.0f);
+        c.velocity = pe::Vec3(5.0f, 0.0f, 0.0f);
+        pe::updateCharacterController(c, {tile}, 0.1f, false);
+        if (c.velocity.x < 0.0f) {
+            std::cerr << "Ground friction must not REVERSE the horizontal velocity (got "
+                      << c.velocity.x << ")\n"; ok = false;
+        }
+        if (!assertFloatClose(c.velocity.x, 0.0f)) {
+            std::cerr << "An over-clamped friction factor must STOP the slide, not reverse it\n";
+            ok = false;
+        }
+        // The same for a slide to the LEFT: the unclamped expression
+        // turns -5 into +5 (the slide flips direction).
+        makeSetup(c, tile, 0.8f, 0.0f);
+        c.velocity = pe::Vec3(-5.0f, 0.0f, 0.0f);
+        pe::updateCharacterController(c, {tile}, 0.1f, false);
+        if (c.velocity.x > 0.0f) {
+            std::cerr << "Ground friction must not REVERSE a leftward slide (got "
+                      << c.velocity.x << ")\n"; ok = false;
+        }
+        if (!assertFloatClose(c.velocity.x, 0.0f)) {
+            std::cerr << "An over-clamped friction factor must stop the leftward slide too\n";
+            ok = false;
         }
     }
     // ICE tile: the slide is untouched; the fall still stops.

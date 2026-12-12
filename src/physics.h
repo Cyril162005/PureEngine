@@ -294,7 +294,18 @@ inline void resolveSandboxPairs(std::vector<Entity>& entities) {
             if (j == i) continue;
             Entity& b = entities[j];
             if (!b.alive) continue;
-            if (b.roleId != static_cast<int>(ArcadeRole::Sandbox)) continue;
+            // PE-AUTO-003.5 (F-3): the contract above says this pass
+            // resolves "Sandbox-vs-Sandbox, Sandbox-vs-static". A
+            // static/kinematic partner is therefore resolved against the
+            // Sandbox body REGARDLESS of its role - the old inner filter
+            // required roleId == Sandbox, so a static carrying the plain
+            // Entity default role (0) was never resolved against and the
+            // Sandbox body passed straight through it. A DYNAMIC partner
+            // must still be a Sandbox body: pulling a dynamic Player or
+            // Hostile into the pass would resolve the catch overlaps and
+            // break the catch mechanic (the reason this pass is scoped).
+            if (!b.isStatic && !b.isKinematic &&
+                b.roleId != static_cast<int>(ArcadeRole::Sandbox)) continue;
             // Step 238: the Sandbox path is where the resting threshold
             // LIVES — explicit 0.5f keeps the default-call detection
             // (== 0.5f) intact, so the max-rule restitution still
@@ -581,7 +592,21 @@ inline bool updateCharacterController(Entity& character,
             // (chy + why == |gy| after the resolution) and counts.
             if ((gx >= 0.0f ? gx : -gx) <= chx + whx &&
                 (gy >= 0.0f ? gy : -gy) <= chy + why) {
-                character.velocity.x -= character.velocity.x * wall.friction * dt * 25.0f;
+                // PE-AUTO-003.5 (F-6): the decay factor is CLAMPED to
+                // [0, 1] - a decay may only REDUCE the horizontal speed.
+                // The raw factor (friction * dt * 25) is unbounded: with
+                // friction 0.8 and dt 0.1 it is 2.0, and `vx -= vx * 2.0`
+                // turns +1.0 into -1.0 - the character slides BACKWARDS.
+                // The original expression is kept byte-for-byte in the
+                // normal branch, so the shipped path (factor 0.333 at
+                // 1/60) is unchanged to the last bit; only the over-clamped
+                // case (factor > 1) stops the slide instead of reversing it.
+                const float decayFactor = wall.friction * dt * 25.0f;
+                if (decayFactor <= 1.0f) {
+                    character.velocity.x -= character.velocity.x * wall.friction * dt * 25.0f;
+                } else {
+                    character.velocity.x = 0.0f;
+                }
                 break;   // one ground friction per frame
             }
         }

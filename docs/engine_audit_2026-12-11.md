@@ -79,7 +79,13 @@ The inner loop rejects any static whose `roleId` is not `Sandbox`, so a
 dynamic Sandbox body is never pushed out of, or bounced off, a static tagged
 with any other role (including the `Entity` default 0).
 
-**Status: CONFIRMED (source) — NOT FIXED. Queued.**
+**Status: VERIFIED — fixed and committed under `PE-AUTO-003.5`.**
+A static/kinematic partner is now resolved against the Sandbox body
+regardless of its role; a **dynamic** partner must still be a Sandbox body,
+so the sandbox scope (and with it the catch mechanic) is unchanged. The new
+headless case pins both halves: a Sandbox body is pushed out of a role-0
+static, and a dynamic non-Sandbox partner is still not resolved (the
+restored role filter was mutation-proven to fail the first half).
 
 ---
 
@@ -132,7 +138,12 @@ only of noexcept moves.
 becomes `-1` and the character slides backwards. The factor must be clamped
 to `[0, 1]`.
 
-**Status: CONFIRMED (source) — NOT FIXED. Queued.**
+**Status: VERIFIED — fixed and committed under `PE-AUTO-003.5`.**
+The factor is computed once and compared with `1.0`; the normal branch keeps
+the original expression byte-for-byte (the shipped path, factor 0.333 at
+1/60, is bit-identical) and the over-clamped branch stops the slide instead
+of reversing it. The new headless case pins both directions (the removed
+clamp was mutation-proven to fail it: +5 → −5 and −5 → +5).
 
 ---
 
