@@ -12232,6 +12232,60 @@ static bool checkMeshCommitAtomicity() {
     return true;
 }
 
+// PE-AUTO-003.8 (F-4): the debug AABB overlay must agree with the 2D
+// pass. The overlay's per-entity decision is the pure helper
+// Renderer::aabbOverlayBox, so the rule is testable without GL:
+//   - a DEAD entity has NO overlay box (entity.h:191-197: a dead entity
+//     is skipped by rendering, collision, physics and chase loops, and
+//     the 2D sprite pass skips it too);
+//   - a LIVE root's box is at its own position;
+//   - a PARENTED entity's box is at its WORLD position (the sprite pass
+//     draws the sprite there, so the local-position box did not match);
+//   - an out-of-range index has no box.
+static bool checkAabbOverlayContract() {
+    bool ok = true;
+    pe::Entity root(pe::Vec3(1.0f, 2.0f, 0.0f), 0.0f, pe::Vec3(1, 1, 1),
+                    pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+    pe::Entity child(pe::Vec3(0.5f, 0.25f, 0.0f), 0.0f, pe::Vec3(1, 1, 1),
+                     pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+    pe::Entity dead(pe::Vec3(3.0f, 3.0f, 0.0f), 0.0f, pe::Vec3(1, 1, 1),
+                    pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+    dead.alive = false;
+    std::vector<pe::Entity> ents = {root, child, dead};
+    pe::setParent(ents, 1, 0);
+
+    pe::Vec3 center;
+    // The DEAD entity has NO box.
+    if (pe::Renderer::aabbOverlayBox(ents, 2, center)) {
+        std::cerr << "the AABB overlay must not draw a DEAD entity\n";
+        ok = false;
+    }
+    // The LIVE root's box is at its own position.
+    if (!pe::Renderer::aabbOverlayBox(ents, 0, center)) {
+        std::cerr << "the AABB overlay must draw a LIVE entity\n";
+        ok = false;
+    } else if (!assertFloatClose(center.x, 1.0f) || !assertFloatClose(center.y, 2.0f)) {
+        std::cerr << "the AABB overlay box of a root must be at its own position (got "
+                  << center.x << "," << center.y << ")\n";
+        ok = false;
+    }
+    // The PARENTED entity's box is at the WORLD position (root + child local).
+    if (!pe::Renderer::aabbOverlayBox(ents, 1, center)) {
+        std::cerr << "the AABB overlay must draw a PARENTED entity\n";
+        ok = false;
+    } else if (!assertFloatClose(center.x, 1.5f) || !assertFloatClose(center.y, 2.25f)) {
+        std::cerr << "the AABB overlay box of a parented entity must be at its WORLD position (got "
+                  << center.x << "," << center.y << ")\n";
+        ok = false;
+    }
+    // Out of range: no box (and no crash).
+    if (pe::Renderer::aabbOverlayBox(ents, 99, center)) {
+        std::cerr << "the AABB overlay must not draw an out-of-range entity\n";
+        ok = false;
+    }
+    return ok;
+}
+
 // ======================================================================
 // End Step 362 pins
 // ======================================================================
@@ -12560,6 +12614,7 @@ int main() {
     const bool digitUvOk = checkDigitUvAtlas();
     const bool dropCamFitOk = checkDropCamFit();
     const bool collisionFlagOk = checkCollisionFlagContract();
+    const bool aabbOverlayOk = checkAabbOverlayContract();
 
     if (!validOk || !missingKeyOk || !malformedOk || !emptyListOk || !missingFileOk ||
         !tilemapValidOk || !tilemapMalformedOk || !tilemapCollideOk ||
@@ -12583,7 +12638,7 @@ int main() {
         !platLevelsOk || !platLandingOk || !platSwitchOk || !platGoalOk ||
         !platClimbOk || !inputEdgesOk ||         !volumeClampOk || !muteToggleOk || !perSoundVolumeOk ||
         !musicVolumeIndepOk || !preInitGuardsOk || !volumeMatrixOk || !audioDeviceLifecycleOk ||
-        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk ||
+        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
         // Step 362 pins
         !meshChainOk || !meshCollOk || !meshReloadOk || !meshDupOk || !meshAssignOk ||
         !meshRejectOk || !meshShrinkOk || !meshStartupOk || !meshConflictOk ||

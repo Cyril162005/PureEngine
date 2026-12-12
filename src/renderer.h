@@ -1131,6 +1131,34 @@ public:
         glDisable(GL_BLEND);
     }
 
+    // --- F-04/F-4: the debug AABB overlay's per-entity decision ---
+    // PURE, so the rule is testable without GL (the same pattern as the
+    // bounds-checked collision-flag lookup below). Returns true and the
+    // box centre when the entity HAS an overlay box, false when it has
+    // none.
+    //
+    // The rule is "the overlay shows what the 2D pass actually draws":
+    //   - a DEAD entity (alive == false) has NO box. entity.h:191-197
+    //     says a dead entity is skipped by rendering, collision, physics
+    //     and chase loops, and the 2D sprite pass skips it (the
+    //     `if (!entity.alive) continue;` in the grouping loop). Drawing
+    //     its box showed a wireframe for an entity that is not rendered
+    //     and no longer collides.
+    //   - a PARENTED entity's box is drawn at its WORLD position - the
+    //     sprite path draws the sprite at worldPosition (the same rule
+    //     the lighting world position follows), so the local position
+    //     put the overlay on top of the parent's box instead of on the
+    //     sprite it is meant to explain.
+    static bool aabbOverlayBox(const std::vector<Entity>& entities, std::size_t index,
+                               Vec3& outCenter) {
+        if (index >= entities.size()) return false;
+        const Entity& entity = entities[index];
+        if (!entity.alive) return false;
+        outCenter = (entity.parentIndex != -1) ? worldPosition(entities, index)
+                                               : entity.position;
+        return true;
+    }
+
     // --- Step 42: TEMPORARY debug AABB wireframe overlay ---
     // Draws each entity's ACTUAL collision AABB as a thin line loop —
     // the EXACT scaled, NON-rotated rectangle that aabbOverlap() tests
@@ -1141,6 +1169,11 @@ public:
     // uniforms — reuse the existing pipeline with a solid-color tint
     // and the existing checker texture (sampled, irrelevant because
     // the tint saturates everything visible).
+    //
+    // PE-AUTO-003.8 (F-4): the per-entity decision lives in
+    // aabbOverlayBox above - a dead entity is skipped and a parented
+    // entity's box is drawn at its WORLD position, so the overlay agrees
+    // with the sprite pass.
     void drawAABBs(const Mat4& projection, const Mat4& view,
                    const std::vector<Entity>& entities,
                    int playerRoleId) {
@@ -1154,16 +1187,18 @@ public:
 
         for (size_t i = 0; i < entities.size(); ++i) {
             const Entity& entity = entities[i];
-            // Model transform for the AABB: translate to entity origin,
-            // SCALE to (halfExtent*2, halfExtent*2, 1) so the +-0.5 unit
-            // square (the Step 268 quad, the 3D meshes' native
-            // convention) maps to the actual full-sized box, NO
+            Vec3 boxCenter;
+            if (!aabbOverlayBox(entities, i, boxCenter)) continue;
+            // Model transform for the AABB: translate to the entity's
+            // world position, SCALE to (halfExtent*2, halfExtent*2, 1)
+            // so the +-0.5 unit square (the Step 268 quad, the 3D meshes'
+            // native convention) maps to the actual full-sized box, NO
             // rotation — AABBs are axis-aligned by definition. This is
             // the exact same box collision.h uses: halfExtents * scale,
             // doubled. Drawn as a thin GL_LINE_LOOP outline (not a
             // filled quad).
             const Mat4 aabbModel =
-                Mat4::translation(entity.position)
+                Mat4::translation(boxCenter)
                 * Mat4::scale(Vec3(entity.halfExtents.x * entity.scale.x * 2.0f,
                                    entity.halfExtents.y * entity.scale.y * 2.0f,
                                    1.0f));

@@ -112,14 +112,15 @@
         "CRLF line endings (mixed with LF historically - edit tools must not rewrite endings)",
         "registerMesh refuses scene-owned ids (:758-767); attachSceneMeshes is the only range commit (:792-798)",
         "F-04 assert: entities.size() == colliding.size() every drawWorld call",
-        "The collision-flag LOOKUP is bounds-checked (Renderer::collisionFlagAt): a flag vector shorter than the entity list can never be read past its end, and a missing flag means not colliding (PE-AUTO-003.3)"
+        "The collision-flag LOOKUP is bounds-checked (Renderer::collisionFlagAt): a flag vector shorter than the entity list can never be read past its end, and a missing flag means not colliding (PE-AUTO-003.3)",
+        "The debug AABB overlay shows what the 2D pass draws: a DEAD entity gets no box and a PARENTED entity's box is at its WORLD position (Renderer::aabbOverlayBox, PE-AUTO-003.8)"
       ],
       "associated_tests": [
-        "hostile_data_test (checkDraw2DContract PINs 1-8, mesh registry/occlusion/depth/leak checks)",
+        "hostile_data_test (checkDraw2DContract PINs 1-8, checkCollisionFlagContract, checkAabbOverlayContract, mesh registry/occlusion/depth/leak checks)",
         "resources_test"
       ],
       "change_risk": "high",
-      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "last_verified_revision": "4eeb809dddbde11673e0e15a1b50fe8c01a30a93",
       "knowledge_status": "PARTIAL"
     },
     {

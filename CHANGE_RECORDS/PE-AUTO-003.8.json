@@ -1,0 +1,91 @@
+{
+  "id": "PE-AUTO-003.8",
+  "date_opened": "2026-12-12",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Make the debug AABB overlay agree with what the 2D pass actually draws: skip entities that are not alive (the sprite pass, collision and physics all skip them) and draw a parented entity's box at its WORLD position (the sprite pass draws the sprite at the world position, so the local-position box did not match the sprite)",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '5. BROAD ENGINEERING (after Phase 1 is verified or safely checkpointed) ... DEBUG by root cause: reproduce -> diagnose -> expected behaviour -> smallest fix -> regression test that fails before and passes after -> build affected targets -> focused + integration tests -> diff review -> record.' and '6. CONTINUOUS QUEUE ... P2 existing subsystem defects' and '7. RECORDS: Register a change record BEFORE modifying (PE-AUTO-003.x: system, subsystem, problem, evidence, justification, authorized files, interfaces preserved, dependencies, plan, tests, acceptance, rollback, result).'",
+  "target_files": [
+    "src/renderer.h",
+    "tests/hostile_data_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.8.json"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/renderer.h (PARTIAL - the file is large; the regions read for this step are the drawWorldInternal grouping loop and the drawAABBs overlay; the CRLF line-ending invariant applies)",
+    "src/entity.h:191-197 (the Step 113 alive contract: alive = false means logically removed - rendering, collision, physics and chase loops skip the entity)",
+    "src/entity.h:341-364 (worldPosition: the local positions summed up the parent chain)",
+    "src/renderer.h:531-537 (the 2D pass skips !alive entities and meshId != 0 entities)",
+    "src/renderer.h:605-623 (the sprite MVP: a parented entity is drawn at worldPosition, and the lighting world position follows the same rule)",
+    "src/renderer.h:1134-1187 (the Step 42 debug AABB wireframe overlay)",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)"
+  ],
+  "existing_behaviour": "src/renderer.h:1144-1187 - drawAABBs loops over ALL entities and draws each one's collision AABB at entity.position (the LOCAL position). Two contract breaks: (1) it does not skip a DEAD entity - entity.h:191-197 says alive = false means the entity is skipped by rendering, collision, physics and chase loops, and the 2D sprite pass does skip it (renderer.h:533) - so the overlay draws a box for an entity that is not rendered and no longer collides; (2) it uses the LOCAL position, while the sprite pass draws a parented entity at its WORLD position (renderer.h:605-611) - so the overlay box sits at the parent's origin instead of on the sprite. The overlay's own header comment calls it the 'ACTUAL collision AABB' and the 'EXACT ... rectangle that aabbOverlap() tests against', and the collision query uses the world AABB (entityWorldAABB reads the entity position - for a parented entity that is the same local-vs-world question the overlay answers visually). Reachability: the arcade F1 overlay and tools/editor0 both call this function.",
+  "intended_behaviour": "The overlay draws a box for exactly the entities the 2D pass draws: a DEAD entity is skipped, and a parented entity's box is drawn at its WORLD position (the same worldPosition call the sprite path uses), so the overlay lines up with the sprite it is meant to explain. The decision is extracted into ONE pure helper (Renderer::aabbOverlayBox) that the draw loop calls, so the rule is testable headlessly without GL - the same pattern as the F-04 bounds-checked flag lookup. The public signature of drawAABBs does not change, no consumer is migrated, no CMake change.",
+  "dependencies": [
+    "entity.h (the alive flag and worldPosition)",
+    "math/mat4.h (the model transform)",
+    "the existing draw pipeline (shaderProgram, aabbVAO, checkerTexture) - unchanged"
+  ],
+  "compatibility_risks": [
+    "The overlay becomes NARROWER: dead entities no longer show a box, and a parented entity's box moves to the world position. That is the point of the fix - the overlay is a debug visualisation of what is rendered and what collides - but it IS a visible change in the debug overlay, and it is recorded as such rather than presented as a no-op.",
+    "The main draw path is untouched: only the overlay helper and its call site change.",
+    "renderer.h is CRLF (1328 CRLF, 0 bare LF) and the edit tool must not rewrite the endings; the file's SHA-256 is recorded before and after every mutation to prove it.",
+    "The helper returns the world position for a parented entity and the local position for a root, mirroring the sprite path exactly (renderer.h:605-611 uses exactly that rule)."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\\\Release\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0",
+    "NEW HEADLESS CASE: a DEAD entity yields no overlay box; a LIVE root yields its own position; a PARENTED entity yields the world position (the local plus the parent chain); an out-of-range index yields no box",
+    "MUTATION PROOF: M-1 remove the alive check from the helper -> the new case must FAIL (a dead entity yields a box); M-2 use the local position for a parented entity -> the new case must FAIL (the box is at the wrong place); each restored by the reverse edit with SHA-256 equality",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Reverse the two edits in src/renderer.h (the helper and the overlay loop) and remove the new test case; no git checkout/restore is needed before the commit exists.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/renderer.h",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.8.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/engine_audit_2026-12-11.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (232 s; 2 more rebuilds for the mutations and 1 for the restore)",
+      "cd build && .\\\\Release\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (40.96 s, then 15.00 s after the renderer.h-dependent test targets were rebuilt)",
+      "cmake --build build --config Release --target PureEditor0 core_link_probe resources_test -- /m:1 -> BUILD_EXIT=0 (111 s) - all three include renderer.h (PureEditor0 via tools/editor0/main.cpp, core_link_probe via pe_core.cpp, resources_test directly), so their binaries were stale until this rebuild",
+      "MSBuild build\\\\PureEngine.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=x64 /m:1 -> EXIT=0 (OBJECT-ONLY: main.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\Platformer.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: platformer.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\Pong.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: pong.cpp compiles, NO link step runs)",
+      "sha256 build\\\\Release\\\\PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED - the mission never relinks it)",
+      "sha256 src/renderer.h and tests/hostile_data_test.cpp after each mutation restore -> CD38D56E4CB6AD969DB93E5986C516F9F3F9BFD7E71AD204FF7BE272D6792734 and 7EF12896DEA768F2552766F7A0F1E432BA424A4E496D9809CDF8B278250DEEE1 (both MATCH their pre-mutation baselines)",
+      "line-ending check on src/renderer.h -> CRLF 1363, bare LF 0 (the CRLF invariant of the FILE_MAP entry holds after every edit)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "F-4 CONFIRMED by source reading and by the new test: src/renderer.h:1144-1187 (pre-fix) - drawAABBs looped over ALL entities and drew each one's collision AABB at entity.position (the LOCAL position). Two contract breaks: (1) a DEAD entity was still given a box - entity.h:191-197 states that alive = false means the entity is skipped by rendering, collision, physics and chase loops, and the 2D sprite pass does skip it (renderer.h:533, the `if (!entity.alive) continue;` in the grouping loop); (2) a PARENTED entity's box was drawn at its LOCAL position while the sprite is drawn at its WORLD position (renderer.h:605-611 uses exactly worldPosition for a parented entity, and the lighting world position at :622 follows the same rule) - the overlay box therefore sat on top of the parent's box instead of on the sprite it is meant to explain.",
+      "F-4 FIX: the per-entity decision is extracted into ONE pure helper, Renderer::aabbOverlayBox(entities, index, outCenter), and the overlay loop calls it. The helper returns false for an out-of-range index and for a DEAD entity, and returns the WORLD position for a parented entity and the local position for a root - exactly the rule the sprite path uses. The overlay's public signature, the draw pipeline and every consumer are unchanged; no CMake change.",
+      "THE HELPER EXISTS SO THE RULE IS TESTABLE WITHOUT GL: the same pattern as the F-04 bounds-checked flag lookup (Renderer::collisionFlagAt). The overlay is a debug wireframe; its decision is a pure function of the entity list, so it can be pinned headlessly instead of by pixel-scanning a GL framebuffer.",
+      "NEW REGRESSION CASE (headless): a dead entity yields no overlay box; a live root yields its own position; a parented entity yields the world position (the root position plus the child's local position, 1.5 / 2.25 in the fixture); an out-of-range index yields no box and does not crash.",
+      "MUTATION PROOF (2 branches, one at a time, restored by the reverse edit with SHA-256 equality): M-1 - the alive check removed from the helper: the new case FAILED with 'the AABB overlay must not draw a DEAD entity', HDT_EXIT=1. M-2 - the helper always used the local position: the new case FAILED with 'the AABB overlay box of a parented entity must be at its WORLD position (got 0.5,0.25)', HDT_EXIT=1. The reverse edits restored src/renderer.h to the exact pre-mutation bytes (SHA-256 CD38D56E4CB6AD969DB93E5986C516F9F3F9BFD7E71AD204FF7BE272D6792734) and the CRLF line endings held throughout.",
+      "BUILD + RUN: the narrow hostile_data_test target builds clean (BUILD_EXIT=0, 232 s) and the suite PASSES ('hostile_data_test: PASS', exit 0). The three other gate targets that include renderer.h (PureEditor0, core_link_probe, resources_test) were rebuilt so the 12/12 gate runs against the NEW header, not a stale binary. The full standing gate is 12/12 (CTEST_EXIT=0).",
+      "CONSUMER COMPILES: every consumer of renderer.h compiles with the change. PureEngine (main.cpp), Platformer (platformer.cpp) and Pong (pong.cpp) were each verified by an OBJECT-ONLY compile (MSBuild /t:ClCompile, no link step) with exit 0. build/Release/PureEngine.exe is byte-identical (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D) - the mission never relinks it.",
+      "SCOPE DISCIPLINE: the change touches the debug overlay only. The main draw path, the lighting path, the mesh path and the 2D/3D clear rule are untouched."
+    ],
+    "failures": [
+      "The overlay becomes VISIBLY NARROWER and a parented box MOVES: that is the point of the fix, but it IS a visible change in a debug visualisation, so it is recorded rather than presented as a no-op. The overlay is opt-in (the arcade F1 key and tools/editor0), so no shipped frame changes.",
+      "DELIBERATELY NOT CHANGED (recorded, not silently dropped): the overlay still draws a box for an entity with meshId != 0, which the 2D sprite pass skips (the Step 232 single clear rule). The audit finding F-4 covered the alive flag and the parented position only, and the overlay's stated purpose is to show each entity's collision box - a 3D mesh entity has one too. Changing that rule would remove information the debug tool exists to show, and it needs the owner's eye, so it is left alone and recorded here."
+    ],
+    "git_checkpoint": "4eeb809dddbde11673e0e15a1b50fe8c01a30a93 (base; this fix is committed on top of it - the commit hash is recorded in CURRENT_STATE.md)",
+    "remaining_risks": [
+      "The shipped build/Release/PureEngine.exe still contains the PRE-FIX code (the mission never relinks it). The source fix is verified; the executable needs the owner's next link to pick it up. The stale debug overlay is therefore still what the CURRENT shipped binary draws until then.",
+      "The overlay rule is now split from the sprite path in one place (aabbOverlayBox) rather than being derived from it: if the sprite path's parent/position rule changes later, the helper must change with it. The helper's comment names the sprite-path rule it mirrors (renderer.h:605-611), and the test pins the expected values.",
+      "The other audit finding (F-7 destroyAll name reset) remains CONFIRMED (source) and NOT FIXED; it is queued separately in CURRENT_STATE.md."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

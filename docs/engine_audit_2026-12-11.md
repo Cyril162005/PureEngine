@@ -103,7 +103,18 @@ skipped by rendering — but the debug AABB overlay still draws dead entities
 at its local position while the sprite is drawn at the world position, so
 the overlay does not match the sprite.
 
-**Status: CONFIRMED (source) — NOT FIXED. Queued.**
+**Status: VERIFIED — fixed and committed under `PE-AUTO-003.8`.**
+The per-entity decision now lives in one pure helper
+(`Renderer::aabbOverlayBox`): a dead entity gets no box, and a parented
+entity's box is drawn at its **world** position — exactly the rule the
+sprite path uses. The helper is testable headlessly (the same pattern as
+the F-04 flag lookup), and both mutations were caught: dropping the alive
+check and using the local position each failed the new case.
+
+*Deliberately not changed (recorded, not dropped):* the overlay still draws
+a box for `meshId != 0` entities, which the 2D pass skips — the overlay's
+purpose is to show each entity's collision box, and that needs the owner's
+eye.
 
 ---
 

@@ -18,8 +18,9 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   records registered. **Phase 1 COMPLETE (VERIFIED, committed as 2e480ef);
   Phase 2 (broad engineering loop) ACTIVE — PE-AUTO-003.2 (870785a),
   PE-AUTO-003.3 (d367984), PE-AUTO-003.4 (cc0a697), PE-AUTO-003.5
-  (53dc7cb), PE-AUTO-003.6 (90d110f) and PE-AUTO-003.7 VERIFIED; the audit
-  ledger is in docs/engine_audit_2026-12-11.md.**
+  (53dc7cb), PE-AUTO-003.6 (90d110f), PE-AUTO-003.7 (4eeb809) and
+  PE-AUTO-003.8 VERIFIED; the audit ledger is in
+  docs/engine_audit_2026-12-11.md.**
 - **Day-boundary re-verification (2026-12-12T00:02Z)**: the protected
   baselines still match — Testing/HarnessA.txt 55F63F8A,
   Testing/HarnessB.txt A89E23D3, agent_evidence/row7_before.txt +
@@ -86,8 +87,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     each caught (the bounds-check removal reproduced an ACCESS VIOLATION).
     **F-2..F-8 remain CONFIRMED (source) and NOT FIXED** — each needs its
     own change record. **F-2 (PE-AUTO-003.4), F-6 and F-3 (PE-AUTO-003.5),
-    F-8 (PE-AUTO-003.6) and F-5 (PE-AUTO-003.7) are now fixed and
-    VERIFIED**; F-4 and F-7 remain open.
+    F-8 (PE-AUTO-003.6), F-5 (PE-AUTO-003.7) and F-4 (PE-AUTO-003.8) are now
+    fixed and VERIFIED**; only F-7 remains open.
   - C1.1 (P2, DONE) F-2: `EventBus::once()` unsubscribed AFTER the handler
     ran, so a handler that emitted its own type re-entered the wrapper and
     recursed until the stack overflowed — while the events header promises
@@ -142,9 +143,16 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     range, the table and the registry had all changed although the commit
     returned false). The Blueprint **P-COMMIT** pin is untouched — it stays
     a NOT-PROVEN, owner-held stub.
-  - C1.6 (P3, NEXT) F-4: `Renderer::drawAABBs` ignores `alive` and uses the local
-    position for parented entities.
-  - C1.7 (P4) F-7: `Renderer::destroyAll()` never resets `aabbVAO`/`aabbVBO`.
+  - C1.6 (P3, DONE) F-4: `Renderer::drawAABBs` drew a box for DEAD entities
+    and put a PARENTED entity's box at its local position while the sprite
+    is drawn at the world position — **fixed and verified under
+    PE-AUTO-003.8**. The per-entity decision now lives in one pure helper
+    (`Renderer::aabbOverlayBox`): a dead entity gets no box, a parented
+    entity's box is at the world position — the same rule the sprite path
+    uses. The helper is testable headlessly (the F-04 flag-lookup pattern);
+    both mutations were caught (dropping the alive check; using the local
+    position). The overlay is opt-in, so no shipped frame changes.
+  - C1.7 (P4, NEXT) F-7: `Renderer::destroyAll()` never resets `aabbVAO`/`aabbVBO`.
   - C2 (P4) per-target CWD-independence audit — DONE (folded into A2/A2b)
   - C3 (P4) owner item: governance/logs/gate.log roughly doubles per mission
     (112933 -> 226442 bytes this run) and preflight_debug.log tripled; both
@@ -172,17 +180,16 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-12, PE-AUTO-003.6 commit)
+## Git state (last updated 2026-12-12, PE-AUTO-003.7 commit)
 
-- **HEAD**: `90d110f19fbc8a4d168f6617906cc0ebc4cd683e` (PE-AUTO-003.6:
-  the `broadphaseGrid` cell-key undefined behaviour is removed — local
-  commit, NOT pushed)
+- **HEAD**: `4eeb809dddbde11673e0e15a1b50fe8c01a30a93` (PE-AUTO-003.7:
+  `commitMeshAttach` is atomic — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 11 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 12 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
-  PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, and the earlier local
-  commits — all unpushed; push remains owner-held)
+  PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
+  and the earlier local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left
