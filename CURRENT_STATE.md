@@ -17,8 +17,9 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   Gate CONTROL: DENY + log + no residue. PE-AUTO-003 + PE-AUTO-003.1
   records registered. **Phase 1 COMPLETE (VERIFIED, committed as 2e480ef);
   Phase 2 (broad engineering loop) ACTIVE — PE-AUTO-003.2 (870785a),
-  PE-AUTO-003.3 (d367984), PE-AUTO-003.4 (cc0a697) and PE-AUTO-003.5
-  VERIFIED; the audit ledger is in docs/engine_audit_2026-12-11.md.**
+  PE-AUTO-003.3 (d367984), PE-AUTO-003.4 (cc0a697), PE-AUTO-003.5
+  (53dc7cb) and PE-AUTO-003.6 VERIFIED; the audit ledger is in
+  docs/engine_audit_2026-12-11.md.**
 - **Day-boundary re-verification (2026-12-12T00:02Z)**: the protected
   baselines still match — Testing/HarnessA.txt 55F63F8A,
   Testing/HarnessB.txt A89E23D3, agent_evidence/row7_before.txt +
@@ -85,7 +86,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     each caught (the bounds-check removal reproduced an ACCESS VIOLATION).
     **F-2..F-8 remain CONFIRMED (source) and NOT FIXED** — each needs its
     own change record. **F-2 (PE-AUTO-003.4), F-6 and F-3 (PE-AUTO-003.5)
-    are now fixed and VERIFIED**; F-4, F-5, F-7 and F-8 remain open.
+    and F-8 (PE-AUTO-003.6) are now fixed and VERIFIED**; F-4, F-5 and F-7
+    remain open.
   - C1.1 (P2, DONE) F-2: `EventBus::once()` unsubscribed AFTER the handler
     ran, so a handler that emitted its own type re-entered the wrapper and
     recursed until the stack overflowed — while the events header promises
@@ -95,8 +97,21 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     subscribers. New headless case pins it; the reverted order was
     mutation-proven to fail it (entered 3 times instead of 1); the full gate
     is 12/12. The events header now states the rule.
-  - C1.2 (P2, NEXT) F-8: `broadphaseGrid` left-shifts a NEGATIVE signed value
-    (undefined behaviour) — cast to `std::uint64_t` before shifting.
+  - C1.2 (P2, DONE) F-8: `broadphaseGrid` left-shifted a NEGATIVE signed
+    value (undefined behaviour) — **fixed and verified under
+    PE-AUTO-003.6**. The key is now built in unsigned arithmetic (the map
+    key type is `uint64` too), with the same bit pattern and the same
+    injective key. The evidence class is explicit: the defect is UB and
+    invisible in the MSVC codegen, so the failing-before proof is a
+    SOURCE pin (the repo's established `checkDropCamFit` pattern — the
+    reverted shift failed it with *the cell key must not shift a SIGNED
+    value*) plus a runtime contract pin (the key stays injective across
+    the origin: same negative cell pairs once, different negative cells
+    pair zero times, cells on opposite sides of the origin never pair).
+    The full gate is 12/12 with the collision.h-dependent test targets
+    rebuilt.
+  - C1.4 (P3, NEXT) F-5: `commitMeshAttach` can half-commit (the registry and the
+    scene table are swapped before the entity-index check).
   - C1.3 + C1.5 (P2, DONE together — same boundary, same record)
     F-6 + F-3: **both fixed and verified under PE-AUTO-003.5 (VERIFIED)**.
     F-6: the ground-friction decay factor (friction * dt * 25) was
@@ -148,21 +163,22 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-11, PE-AUTO-003.3 commit)
+## Git state (last updated 2026-12-12, PE-AUTO-003.5 commit)
 
-- **HEAD**: `cc0a69722c9cfafb7d0e3f1091e7c45c4b4d79ab` (PE-AUTO-003.4:
-  `EventBus::once()` is now safe under a re-entrant emit — local commit,
-  NOT pushed)
+- **HEAD**: `53dc7cb705957e7cc6edb6351abbfcb93614e17a` (PE-AUTO-003.5:
+  the ground-friction decay reversal (F-6) and the sandbox-vs-static
+  pass-through hole (F-3) are fixed — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 9 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 10 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
-  and the earlier local commits — all unpushed; push remains owner-held)
+  PE-AUTO-003.5 `53dc7cb`, and the earlier local commits — all unpushed;
+  push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left
-  uncommitted on purpose, see queue item C3) and the in-flight
-  PE-AUTO-003.3 work.
+  uncommitted on purpose, see queue item C3) and the uncommitted
+  CURRENT_STATE.md pointer update for the PE-AUTO-003.5 commit.
 
 ## PE-AUTO-001 progress (2026-12-10)
 

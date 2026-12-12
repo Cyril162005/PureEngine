@@ -2628,7 +2628,104 @@ static bool checkBroadphaseGridPairs() {
         std::cerr << "cellSize<=0 must fall back to 2.0\n";
         return false;
     }
+    // --- PE-AUTO-003.6 (F-8): the cells LEFT OF THE ORIGIN ---
+    // The cell key used to left-shift a SIGNED value, and every cell with
+    // a negative cx is left of the origin - ordinary coordinates reach
+    // it. The key must stay INJECTIVE: the same cell pairs, a different
+    // cell does not, and the sign of the cell index must survive.
+    {
+        pe::Entity negA;                 // cell (-1, -1) at cellSize 2.0
+        negA.position = pe::Vec3(-0.5f, -0.5f, 0.0f);
+        pe::Entity negB;                 // cell (-1, -1) too
+        negB.position = pe::Vec3(-1.5f, -1.5f, 0.0f);
+        std::vector<pe::Entity> negSame = {negA, negB};
+        if (pe::broadphaseGrid(negSame).size() != 1) {
+            std::cerr << "Two entities in the same NEGATIVE cell must pair exactly once\n";
+            return false;
+        }
+        // A DIFFERENT negative cell must not pair.
+        pe::Entity negFar;
+        negFar.position = pe::Vec3(-5.5f, -5.5f, 0.0f);   // cell (-3, -3)
+        std::vector<pe::Entity> negDiff = {negA, negFar};
+        if (pe::broadphaseGrid(negDiff).size() != 0) {
+            std::cerr << "Entities in different NEGATIVE cells must not pair\n";
+            return false;
+        }
+        // Three in ONE negative cell: N*(N-1)/2 = 3 pairs.
+        pe::Entity negC;
+        negC.position = pe::Vec3(-0.5f, -1.5f, 0.0f);     // cell (-1, -1)
+        std::vector<pe::Entity> negThree = {negA, negB, negC};
+        if (pe::broadphaseGrid(negThree).size() != 3) {
+            std::cerr << "Three entities in one NEGATIVE cell must give 3 pairs\n";
+            return false;
+        }
+        // ACROSS THE ORIGIN: cell (-1, 0) and cell (0, 0) are different
+        // cells - the sign of the cell index must survive the key.
+        pe::Entity leftOfOrigin;         // cell (-1, 0)
+        leftOfOrigin.position = pe::Vec3(-0.5f, 0.0f, 0.0f);
+        pe::Entity rightOfOrigin;        // cell (0, 0)
+        rightOfOrigin.position = pe::Vec3(0.5f, 0.0f, 0.0f);
+        std::vector<pe::Entity> across = {leftOfOrigin, rightOfOrigin};
+        if (pe::broadphaseGrid(across).size() != 0) {
+            std::cerr << "Cells on opposite sides of the origin must not pair\n";
+            return false;
+        }
+    }
     return true;
+}
+
+// --- PE-AUTO-003.6 (F-8): the broadphase cell-key SOURCE pin ---
+// The defect was UNDEFINED BEHAVIOUR - a left-shift of a NEGATIVE signed
+// value - so on MSVC it is INVISIBLE in the generated code: the runtime
+// result was already the intended one. The failing-before proof is
+// therefore a SOURCE pin (the established grep-verified-contract pattern
+// of checkDropCamFit): the cell-key lambda must build the key in
+// UNSIGNED arithmetic and must not shift a signed value. The runtime
+// contract the UB could break (the key stays injective across the origin)
+// is pinned by the negative-cell cases in checkBroadphaseGridPairs.
+static bool checkBroadphaseGridUnsignedKey() {
+    bool ok = true;
+    fs::path collisionSrc;
+    for (const char* cand : { "src/collision.h", "../src/collision.h", "../../src/collision.h" }) {
+        fs::path p = fs::path(cand);
+        if (fs::exists(p)) { collisionSrc = p; break; }
+    }
+    if (collisionSrc.empty()) {
+        std::cerr << "broadphase key pin skipped: collision.h not found\n";
+        return true;
+    }
+    std::ifstream in(collisionSrc);
+    std::string text;
+    std::string line;
+    while (std::getline(in, line)) {
+        text += line;
+        text += '\n';
+    }
+    const std::size_t fnAt = text.find("broadphaseGrid");
+    if (fnAt == std::string::npos) {
+        std::cerr << "broadphase key pin: broadphaseGrid must exist in collision.h\n";
+        return false;
+    }
+    const std::size_t keyAt = text.find("auto key =", fnAt);
+    if (keyAt == std::string::npos) {
+        std::cerr << "broadphase key pin: the cell-key lambda must exist\n";
+        return false;
+    }
+    const std::size_t endAt = text.find("};", keyAt);
+    const std::string lambda = text.substr(
+        keyAt, (endAt == std::string::npos) ? std::string::npos : endAt - keyAt);
+    // The signed shift must be gone: shifting a negative value is UB.
+    if (lambda.find("long long>(cx) <<") != std::string::npos) {
+        std::cerr << "broadphase key pin: the cell key must not shift a SIGNED value\n";
+        ok = false;
+    }
+    // The shifted value must be UNSIGNED.
+    if (lambda.find("uint") == std::string::npos &&
+        lambda.find("unsigned") == std::string::npos) {
+        std::cerr << "broadphase key pin: the cell key must be built in UNSIGNED arithmetic\n";
+        ok = false;
+    }
+    return ok;
 }
 
 // --- Step 127: point pick against entity AABBs (headless) ---
@@ -12221,6 +12318,7 @@ int main() {
     const bool applyPhysicsOk = checkApplyPhysicsSemantics();
     const bool applyPhysicsFixedOk = checkApplyPhysicsFixedFreeMovers();
     const bool broadphaseOk = checkBroadphaseGridPairs();
+    const bool broadphaseKeyOk = checkBroadphaseGridUnsignedKey();
     const bool restClampOk = checkResolveRestitutionClamp();
     const bool bounceStickOk = checkResolveBounceVsStick();
     const bool approachGuardOk = checkResolveApproachingGuard();
@@ -12371,7 +12469,7 @@ int main() {
         !particleDeathOk || !particleConvertOk ||
         !staticFloorOk || !groundedOk || !wallOk || !ceilingOk ||
         !jumpOk || !coyoteOk || !charDtOk || !staticResolveOk ||
-        !applyForceOk || !applyPhysicsOk || !applyPhysicsFixedOk || !broadphaseOk ||
+        !applyForceOk || !applyPhysicsOk || !applyPhysicsFixedOk || !broadphaseOk || !broadphaseKeyOk ||
         !restClampOk || !bounceStickOk || !approachGuardOk || !edgeTouchOk ||
         !fixedJumpOnceOk || !fixedClampFallbackOk ||
         !kinematicCarryOk || !kinematicResolveOk || !sweptAABBOk || !sweptMoveOk || !sweptControllerOk || !sweptFixedOk ||

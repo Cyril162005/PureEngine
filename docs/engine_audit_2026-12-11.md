@@ -176,7 +176,18 @@ that delete a live, unrelated object.
 MSVC happens to produce the two's-complement value, other compilers need
 not. The fix is to cast to `std::uint64_t` before shifting.
 
-**Status: CONFIRMED (source) — NOT FIXED. Queued.**
+**Status: VERIFIED — fixed and committed under `PE-AUTO-003.6`.**
+The key is built entirely in unsigned arithmetic (the map key type is
+`uint64` too), producing the same bit pattern and the same injective key.
+**The evidence class is stated plainly**: the defect is undefined
+behaviour and is invisible in the MSVC codegen, so no runtime assertion
+can fail before the fix on this toolchain. The check therefore has two
+halves — a runtime contract (the key stays injective across the origin:
+same negative cell pairs once, different negative cells pair zero times,
+cells on opposite sides of the origin never pair) and a source pin (the
+established `checkDropCamFit` pattern) that shifts no signed value. The
+source pin is the half that fails on the old code: the reverted shift
+failed it with *"the cell key must not shift a SIGNED value"*.
 
 ---
 

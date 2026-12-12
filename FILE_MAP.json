@@ -235,6 +235,38 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/collision.h",
+      "governing_documents": [
+        "AGENTS.md:41-45 (the expected code structure: src/collision.h is the collision boundary)",
+        "src/collision.h:1-44 (the boundary header: WHAT this boundary is and is NOT)",
+        "src/collision.h:58-92 (the overlap contract: strict < on BOTH axes, edge-touching is not a collision, half-extents are scaled by the entity scale)",
+        "src/collision.h:274-297 (the Step 97 broadphaseGrid helper: buckets entities by cell, returns pairs sharing a cell, does NOT replace the existing O(n) scan)"
+      ],
+      "architectural_area": "engine/collision",
+      "purpose": "Collision detection boundary: the AABB vocabulary (aabbOverlap in both the generic and the Entity overload, entityWorldAABB), the swept segment-vs-AABB test (sweptAABB + SweepHit), the optional Step 97 grid helper (broadphaseGrid) and the point-pick helpers (pickEntity, pickEntityAtScreen)",
+      "dependencies": [
+        "entity.h (the entity overload and the WorldAABB read the entity members)",
+        "math/vec3.h (Vec3 is the only vector type - there is no Vec2)",
+        "camera.h (the screen-space pick wrapper; camera.h is math/state only, so the include stays acyclic)",
+        "stdlib only (unordered_map, utility, vector, cstdint) - no new dependency"
+      ],
+      "invariants": [
+        "Header-only, no collision.cpp, no CMakeLists.txt change",
+        "The overlap test is STRICT: exactly-touching edges are NOT a collision, and the rule is AND across both axes - never OR",
+        "Half-extents are ALWAYS multiplied by the entity per-axis scale, so the box matches what is RENDERED (the no-invisible-fat-collider rule)",
+        "The scene is flat: the Z half-extent is forced to 0 and Z is never tested",
+        "pickEntity skips dead (alive == false) entities; the HIGHEST depth wins an overlap and ties break to the LOWEST index",
+        "broadphaseGrid is an OPTIONAL foundation: it does NOT replace the existing O(n) scan and has no shipped consumer",
+        "The broadphase cell key is built in UNSIGNED arithmetic - shifting a negative signed value is undefined behaviour (PE-AUTO-003.6); the key stays injective (cell X in bits 32-63, cell Y in bits 0-31)"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkBroadphaseGridPairs, checkEntityPick, checkEntityWorldAABB, checkSweptAABB*)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "53dc7cb705957e7cc6edb6351abbfcb93614e17a",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"

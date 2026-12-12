@@ -1,0 +1,90 @@
+{
+  "id": "PE-AUTO-003.6",
+  "date_opened": "2026-12-12",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Remove the undefined behaviour from broadphaseGrid's cell-key construction: the key left-shifts a SIGNED long long, and shifting a negative value is UB ([expr.shift]) - every cell left of the origin has a negative cx. Build the key in unsigned arithmetic instead, keeping the same bit pattern and the same key injectivity",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '5. BROAD ENGINEERING (after Phase 1 is verified or safely checkpointed) ... DEBUG by root cause: reproduce -> diagnose -> expected behaviour -> smallest fix -> regression test that fails before and passes after -> build affected targets -> focused + integration tests -> diff review -> record.' and '6. CONTINUOUS QUEUE ... P2 existing subsystem defects' and '7. RECORDS: Register a change record BEFORE modifying (PE-AUTO-003.x: system, subsystem, problem, evidence, justification, authorized files, interfaces preserved, dependencies, plan, tests, acceptance, rollback, result).'",
+  "target_files": [
+    "src/collision.h",
+    "tests/hostile_data_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.6.json"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/ (the collision boundary lives under it; UNKNOWN - an explicit src/collision.h entry is added by this step, after a full read of the file)",
+    "FILE_MAP.json entry tests/hostile_data_test.cpp (PARTIAL; the collision checks: checkBroadphaseGridPairs, checkEntityPick, checkEntityWorldAABB)",
+    "src/collision.h:274-297 (the Step 97 broadphaseGrid helper: buckets entities by cell, returns pairs sharing a cell, does NOT replace the existing O(n) scan)",
+    "src/collision.h:58-92 (the overlap contract the helper's output must remain consistent with)",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)"
+  ],
+  "existing_behaviour": "src/collision.h:277-297 - broadphaseGrid buckets entities by their integer cell and returns every pair that shares a cell. The cell key was built as:\n    auto key = [&](int cx, int cy) -> long long {\n        return (static_cast<long long>(cx) << 32) ^ (static_cast<unsigned int>(cy));\n    };\n`static_cast<long long>(cx) << 32` left-shifts a SIGNED value. [expr.shift] says the behaviour is undefined whenever the left operand is negative (the only defined case is a non-negative left operand whose result fits the corresponding unsigned type). Every entity left of the origin (x < 0) produces cx < 0, so the UB is reachable from ordinary coordinates. The consequence is not a wrong value on MSVC today - the two's-complement bit pattern happens to be what the code intends - but the COMPILER is allowed to assume the shifted value is non-negative and optimize on that assumption, and the code is not conforming. The map key type is long long as well, so the final unsigned XOR result is converted back to a signed type (implementation-defined, not UB).",
+  "intended_behaviour": "The cell key is built entirely in UNSIGNED arithmetic: the cell X is widened to uint64 (modulo 2^32, a well-defined conversion) and shifted left by 32, the cell Y is widened to uint64 the same way, and the two are XORed. The result is the SAME bit pattern MSVC produced, the key stays injective (the cell X occupies bits 32-63, the cell Y bits 0-31), and the map key type becomes uint64 so no signed conversion remains anywhere in the expression. No signature changes, no consumer migration, no CMake change. The helper remains the optional Step 97 foundation it was: it still does NOT replace the existing O(n) scan.",
+  "dependencies": [
+    "entity.h (the entity positions and the Entity type)",
+    "math/vec3.h (Vec3 is the only vector type)",
+    "the C++ standard library headers already used by the file (unordered_map, utility, vector) plus cstdint for the fixed-width unsigned types"
+  ],
+  "compatibility_risks": [
+    "The OUTPUT (the set of pairs) is unchanged by construction: the key bit pattern is identical, so the bucketing is identical. The iteration ORDER of the returned pairs is an artifact of the unordered_map and is not part of the helper's contract (the existing check pins pair COUNTS only); on MSVC the bucket layout is identical too, because the hash of the key is its bit pattern and the bucket index is computed in unsigned arithmetic either way.",
+    "The helper has NO shipped consumer (its own comment says 'available for future use only'), so no shipped behaviour can change.",
+    "A source-level pin is used for the regression proof (the established grep-verified-contract pattern of checkDropCamFit), because the defect is UNDEFINED BEHAVIOUR and therefore invisible in the MSVC codegen: a runtime assertion cannot fail before the fix on this toolchain. The runtime part of the check pins the CONTRACT the UB could break (the cell key stays injective across the origin) and the source part pins the fix itself. This is stated plainly rather than presented as a runtime reproduction.",
+    "src/collision.h has no FILE_MAP entry (the src/ directory entry is UNKNOWN), so it is inspected in full and documented before the first edit."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\\\Release\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0",
+    "RUNTIME CONTRACT CASES (in checkBroadphaseGridPairs): entities in the SAME negative cell pair exactly once; entities in DIFFERENT negative cells pair zero times; three entities in one negative cell give 3 pairs; an entity left of the origin and one right of it (cells -1 and 0) must NOT pair - the injectivity across the origin the UB could break",
+    "SOURCE PIN (new check): src/collision.h's broadphaseGrid key lambda must shift an UNSIGNED value (the text 'long long>(cx) <<' must be gone and an unsigned type must be present)",
+    "MUTATION PROOF: revert the key to the signed shift -> the source pin must FAIL; restore by the reverse edit with SHA-256 equality",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Reverse the single edit block in src/collision.h (the include, the map key type and the key lambda) and remove the new test cases; no git checkout/restore is needed before the commit exists.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/collision.h",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.6.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/engine_audit_2026-12-11.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (671 s; 2 more rebuilds for the mutation and the restore)",
+      "cd build && .\\\\Release\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (52.59 s, then 71.23 s after the collision.h-dependent test targets were rebuilt)",
+      "cmake --build build --config Release --target PureEditor0 core_link_probe -- /m:1 -> BUILD_EXIT=0 (165 s) - both include collision.h (PureEditor0 via editor0_core.h -> simulation.h -> collision.h; core_link_probe via probe_a.cpp/probe_b.cpp), so their binaries were stale until this rebuild",
+      "MSBuild build\\\\PureEngine.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=x64 /m:1 -> EXIT=0 (OBJECT-ONLY: main.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\Platformer.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: platformer.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\Pong.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: pong.cpp compiles, NO link step runs)",
+      "sha256 build\\\\Release\\\\PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED - the mission never relinks it)",
+      "sha256 src/collision.h and tests/hostile_data_test.cpp after the mutation restore -> ED82FDA632844927B61207915D636120F5457C0C946CB719373B4E5A84EF4647 and 66DFA4D0E3C80351B13BDE810E7FE577B0DDAC2A058B4EF2BEFBDADB963B8111 (both MATCH their pre-mutation baselines)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "F-8 CONFIRMED by source reading: src/collision.h:277-297 (pre-fix) - the cell key was `(static_cast<long long>(cx) << 32) ^ (static_cast<unsigned int>(cy))`. [expr.shift] defines the left-shift only when the left operand is NON-NEGATIVE (and the result fits the corresponding unsigned type); for a negative left operand the behaviour is UNDEFINED. Every cell left of the origin has cx < 0 (cx = floor(x / cellSize)), so ordinary coordinates reach the UB. The compiler is allowed to assume the shifted value is non-negative and optimize on that assumption, so the old code was not conforming even though MSVC happened to produce the intended two's-complement bit pattern. The map key type was long long as well, so the unsigned XOR result was converted back to a signed type (implementation-defined, not UB).",
+      "F-8 FIX: the key is built entirely in UNSIGNED arithmetic. The cell X and the cell Y are each widened to uint64 (the widening of a negative int to uint32 is the well-defined modulo-2^32 conversion) and XORed with the X in bits 32-63 and the Y in bits 0-31. The map key type became uint64 too, so no signed conversion survives anywhere in the expression. The result is the SAME bit pattern MSVC produced, the key stays injective (the two fields occupy disjoint bit ranges), and the helper's OUTPUT - the set of pairs - is unchanged by construction. No signature changes, no consumer migration, no CMake change.",
+      "THE EVIDENCE CLASS IS STATED PLAINLY: this defect is UNDEFINED BEHAVIOUR and is INVISIBLE in the MSVC codegen - the runtime result was already the intended one, so NO runtime assertion can fail before the fix on this toolchain. The check therefore has two halves, and the record says which is which: (a) RUNTIME CONTRACT - the key stays injective across the origin (same negative cell pairs exactly once, different negative cells pair zero times, three in one negative cell give 3 pairs, and cells (-1,0) and (0,0) must not pair). These pass before AND after the fix on MSVC; they pin the property the UB could break. (b) SOURCE PIN (the failing-before proof) - the established grep-verified-contract pattern of checkDropCamFit: the cell-key lambda must not shift a signed value and must build the key in unsigned arithmetic. This is the half that fails on the old code.",
+      "MUTATION PROOF: the key was reverted to the original signed shift and the source pin failed with exactly the intended message - 'broadphase key pin: the cell key must not shift a SIGNED value' - HDT_EXIT=1. The runtime negative-cell cases still passed under the mutation, exactly as predicted (the UB is invisible in MSVC's codegen); the reverse edit restored src/collision.h to the exact pre-mutation bytes (SHA-256 ED82FDA632844927B61207915D636120F5457C0C946CB719373B4E5A84EF4647).",
+      "FILE_MAP: src/collision.h had NO entry (the src/ directory entry is knowledge_status UNKNOWN), so it was inspected in full (all 374 lines read) and an explicit FILE_MAP entry was added (purpose, dependencies, the overlap/pick/broadphase invariants including the unsigned-key rule, associated tests, knowledge_status VERIFIED) before the edit.",
+      "BUILD + RUN: the narrow hostile_data_test target builds clean (BUILD_EXIT=0, 671 s) and the suite PASSES ('hostile_data_test: PASS', exit 0). The two other gate targets that include collision.h (PureEditor0, core_link_probe) were rebuilt so the 12/12 gate runs against the NEW header, not a stale binary. The full standing gate is 12/12 (CTEST_EXIT=0).",
+      "CONSUMER COMPILES: every consumer of collision.h compiles with the change. PureEngine (main.cpp), Platformer (platformer.cpp) and Pong (pong.cpp) were each verified by an OBJECT-ONLY compile (MSBuild /t:ClCompile, no link step) with exit 0. build/Release/PureEngine.exe is byte-identical (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D) - the mission never relinks it.",
+      "ORDER NOTE: the iteration order of the returned pairs is an artifact of the unordered_map and is NOT part of the helper's contract (the existing check pins pair COUNTS only). On MSVC the bucket layout is in fact identical after the change, because the hash of the key is its bit pattern and the bucket index is computed in unsigned arithmetic either way - so the pair order is unchanged on this toolchain as well."
+    ],
+    "failures": [
+      "No runtime reproduction of the defect was possible, and none is claimed: the defect is undefined behaviour whose MSVC codegen happens to be correct, so the failing-before evidence is the SOURCE pin, not a runtime assertion. The runtime half of the check is a contract pin (it passes before and after). This is stated in the check's own comment and in the record so the evidence is not overstated.",
+      "The source pin SKIPS (returns true) when src/collision.h cannot be found from the working directory - the same behaviour as the existing checkDropCamFit source pin. Under the standing gate the CWD is build/, and ../src/collision.h resolves, so the pin is active there (proven: the mutation made it fail). The skip path is a known weakness of the source-pin pattern, inherited from the repo's existing convention."
+    ],
+    "git_checkpoint": "53dc7cb705957e7cc6edb6351abbfcb93614e17a (base; this fix is committed on top of it - the commit hash is recorded in CURRENT_STATE.md)",
+    "remaining_risks": [
+      "The shipped build/Release/PureEngine.exe still contains the PRE-FIX code (the mission never relinks it). The source fix is verified; the executable needs the owner's next link to pick it up. The UB is therefore still present in the CURRENT shipped binary until then.",
+      "broadphaseGrid has NO shipped consumer (its own comment says 'available for future use only'), so the fix changes no shipped behaviour today.",
+      "The source pin is a text-level pin: it would not catch a UB shift written in a different spelling that still uses a signed type. The runtime contract half covers the observable behaviour, but on MSVC the two halves together are weaker than a UBSan build would be; a sanitizer build is not available on this host and adding one would need a CMake change, which is out of scope (the CMake decision is closed).",
+      "The other audit findings (F-4 drawAABBs, F-5 commitMeshAttach half-commit, F-7 destroyAll name reset) remain CONFIRMED (source) and NOT FIXED; each is queued separately in CURRENT_STATE.md."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

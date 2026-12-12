@@ -49,6 +49,7 @@
 #include "math/vec3.h"  // centers and half-extents are Vec3s
 #include "entity.h"     // the entity overload reads Entity members
 #include "camera.h"     // Step 128: screen-space pick wrapper (acyclic — camera.h is math/state only)
+#include <cstdint>      // Step 97 grid: the fixed-width UNSIGNED cell-key types
 #include <unordered_map> // Step 97: grid buckets
 #include <utility>      // pair
 #include <vector>       // candidate list
@@ -274,12 +275,29 @@ inline SweepHit sweptAABB(const Vec3& from, const Vec3& to,
 // Step 97: minimal grid helper — optional broadphase foundation.
 // Buckets entities by position/cellSize, returns pairs sharing a cell.
 // Does NOT replace existing O(n) scan; available for future use only.
+//
+// PE-AUTO-003.6 (F-8): the cell key is built in UNSIGNED arithmetic.
+// The old key left-shifted a SIGNED long long (`static_cast<long long>(cx)
+// << 32`): left-shifting a NEGATIVE value is UNDEFINED BEHAVIOUR
+// ([expr.shift] defines only the non-negative left operand), and every
+// cell left of the origin has a negative cx - ordinary coordinates reach
+// it. The compiler is allowed to assume the shifted value is non-negative
+// and optimize on that assumption, so the old code was not conforming
+// even though MSVC happened to produce the intended bit pattern. The
+// unsigned build produces the SAME bit pattern on every conforming
+// implementation (the widening of a negative int to uint32 is the
+// well-defined modulo-2^32 conversion) and the key stays INJECTIVE:
+// the cell X occupies bits 32-63, the cell Y bits 0-31, so the two
+// never alias. The map key type is uint64 too, so no signed conversion
+// survives anywhere in the expression.
 inline std::vector<std::pair<std::size_t, std::size_t>> broadphaseGrid(
     const std::vector<Entity>& entities, float cellSize = 2.0f) {
     if (cellSize <= 0.0f) cellSize = 2.0f;
-    std::unordered_map<long long, std::vector<std::size_t>> buckets;
-    auto key = [&](int cx, int cy) -> long long {
-        return (static_cast<long long>(cx) << 32) ^ (static_cast<unsigned int>(cy));
+    std::unordered_map<std::uint64_t, std::vector<std::size_t>> buckets;
+    auto key = [&](int cx, int cy) -> std::uint64_t {
+        const std::uint64_t ux = static_cast<std::uint32_t>(cx);
+        const std::uint64_t uy = static_cast<std::uint32_t>(cy);
+        return (ux << 32) ^ uy;
     };
     for (std::size_t i = 0; i < entities.size(); ++i) {
         int cx = static_cast<int>(std::floor(entities[i].position.x / cellSize));
