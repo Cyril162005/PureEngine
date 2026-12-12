@@ -176,6 +176,32 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/events.h",
+      "governing_documents": [
+        "AGENTS.md:41-45 (the expected code structure: src/events.h is the event bus boundary)",
+        "src/events.h:19-31 (the delivery contract: the snapshot promise, the noexcept promise, the token promise)"
+      ],
+      "architectural_area": "engine/events",
+      "purpose": "Event bus boundary: a tiny synchronous bus - per-type handler lists, monotonic integer tokens, direct calls. GameEvent carries opaque ints the bus never interprets; the emitter defines what a/b mean per EventType",
+      "dependencies": [
+        "stdlib only (std::function, std::vector) - no new dependency"
+      ],
+      "invariants": [
+        "Header-only, no events.cpp, no CMakeLists.txt change",
+        "emit() calls handlers in subscription order, synchronously, over a SNAPSHOT - subscribing/unsubscribing (or emitting again) from inside a handler is safe, and membership changes take effect on the NEXT emit",
+        "once() removes its slot BEFORE the handler runs, so a handler that emits its own type again cannot re-enter itself (the re-entrancy promise above depends on this)",
+        "Tokens are monotonic per bus and NEVER reused (not even by clear()) - a stale token can never alias a future subscription",
+        "emit() catches any handler exception, drops it, and continues with the next handler",
+        "Single-threaded ONLY - the bus has no locking"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkEventsOrderAndPayload, checkEventsUnsubscribe, checkEventsEdgeCases, checkEventThrowAndOnce, checkEventReentrantOnceGaps)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "d3679843726aafb1da5f5bc1953967f1f46fa747",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"

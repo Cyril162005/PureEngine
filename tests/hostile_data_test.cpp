@@ -4901,6 +4901,44 @@ static bool checkEventReentrantOnceGaps() {
         std::cerr << "Throwing once() must fire once and remove itself\n";
         return false;
     }
+
+    // 6) PE-AUTO-003.4: once() + a re-entrant emit of the SAME type. The
+    // one-shot handler must be entered EXACTLY ONCE. Before the fix the
+    // wrapper unsubscribed AFTER the handler ran, so the nested emit
+    // re-entered the wrapper and recursed until the stack overflowed.
+    // The recursion is BOUNDED here (the handler stops re-emitting after
+    // three entries) so a broken build fails an assertion instead of
+    // crashing the test process.
+    {
+        pe::EventBus bus4;
+        int onceEntries = 0;
+        int otherCalls = 0;
+        bus4.subscribe(pe::EventType::Collision,
+            [&](const pe::GameEvent&) { ++otherCalls; });
+        bus4.once(pe::EventType::Collision, [&](const pe::GameEvent&) {
+            ++onceEntries;
+            if (onceEntries < 3) {
+                bus4.emit(pe::GameEvent{pe::EventType::Collision, 0, 0});
+            }
+        });
+        bus4.emit(pe::GameEvent{pe::EventType::Collision, 0, 0});
+        if (onceEntries != 1) {
+            std::cerr << "once() must run once even when the handler re-emits the same type (entered "
+                      << onceEntries << " times)\n";
+            return false;
+        }
+        // The re-entrant emit must still reach the OTHER subscriber - the
+        // snapshot promise stays true, the fix does not break re-entrancy.
+        if (otherCalls != 2) {
+            std::cerr << "the re-entrant emit must still reach the other subscribers (calls "
+                      << otherCalls << ", expected 2)\n";
+            return false;
+        }
+        if (bus4.handlerCount(pe::EventType::Collision) != 1) {
+            std::cerr << "the once() slot must be gone after the emit\n";
+            return false;
+        }
+    }
     return ok;
 }
 

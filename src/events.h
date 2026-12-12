@@ -21,7 +21,9 @@
  *  - emit() iterates a SNAPSHOT: subscribing/unsubscribing (or emitting
  *    again) from inside a handler is safe — membership changes take
  *    effect on the NEXT emit, and each nesting level snapshots
- *    independently, so reentrant emit works.
+ *    independently, so reentrant emit works. once() upholds this by
+ *    removing its slot BEFORE the handler runs, so a handler that emits
+ *    its own type again cannot re-enter itself.
  *  - Tokens are monotonic per bus and NEVER reused (not even by
  *    clear()): a stale token can never alias a future subscription.
  *  - Single-threaded ONLY — the engine is single-threaded, and this
@@ -113,10 +115,15 @@ struct EventBus {
     int once(EventType type, EventHandler handler) {
         if (!handler || !valid(type)) return -1;
         int token = nextToken_;
-        // Wrap to unsubscribe after first call; capture token by value, bus by ptr
+        // Wrap to unsubscribe after first call; capture token by value, bus by ptr.
+        // The unsubscribe runs BEFORE the handler: the slot must be gone
+        // before the handler can emit its own type again, or the nested emit
+        // would find this wrapper in the live list and re-enter it (the
+        // re-entrancy promise in the file header). The in-flight snapshot
+        // is a copy, so removing the live slot mid-dispatch is safe.
         EventHandler wrapped = [this, token, type, handler](const GameEvent& e) {
-            try { handler(e); } catch (...) {}
             this->unsubscribe(type, token);
+            try { handler(e); } catch (...) {}
         };
         slots_[index(type)].push_back(HandlerSlot{token, wrapped});
         ++nextToken_;

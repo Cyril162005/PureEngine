@@ -16,9 +16,19 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   deferred, narrow test-target builds proceed one at a time with /m:1).
   Gate CONTROL: DENY + log + no residue. PE-AUTO-003 + PE-AUTO-003.1
   records registered. **Phase 1 COMPLETE (VERIFIED, committed as 2e480ef);
-  Phase 2 (broad engineering loop) ACTIVE — PE-AUTO-003.2 and PE-AUTO-003.3
-  VERIFIED and committed (870785a), the audit ledger is in
-  docs/engine_audit_2026-12-11.md.**
+  Phase 2 (broad engineering loop) ACTIVE — PE-AUTO-003.2 (870785a),
+  PE-AUTO-003.3 (d367984) and PE-AUTO-003.4 VERIFIED; the audit ledger is
+  in docs/engine_audit_2026-12-11.md.**
+- **Day-boundary re-verification (2026-12-12T00:02Z)**: the protected
+  baselines still match — Testing/HarnessA.txt 55F63F8A,
+  Testing/HarnessB.txt A89E23D3, agent_evidence/row7_before.txt +
+  row7_after.txt 63513F66 (x2), agent_evidence/scene_dump_row6_reset.txt
+  F77FAF04, and build/Release/PureEngine.exe CC187A69 unchanged. Gate
+  CONTROL: write to the unmapped path scratch/control_003b.txt → **DENY**
+  ("NO FILE_MAP mapping", gate.log 2026-12-12T00:01:53.917Z) with **no
+  residue** (the file does not exist). No stale MSBuild/cl/link/cmake/
+  PureEngine processes. Free RAM recovered to **1.99 GB** (java released;
+  Edge ~2.5 GB remains, not mission-spawned).
 - **Phase 1 result (PE-AUTO-003.1, VERIFIED)**: the inherited PE-AUTO-002
   pack-v2 slice was inspected, **5 defects in its test harness were found and
   repaired** (CWD-dependent golden pin, missing fixture dir, double
@@ -75,11 +85,16 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     each caught (the bounds-check removal reproduced an ACCESS VIOLATION).
     **F-2..F-8 remain CONFIRMED (source) and NOT FIXED** — each needs its
     own change record.
-  - C1.1 (P2, NEXT) F-2: `EventBus::once()` unsubscribes AFTER the handler
-    runs → a re-entrant emit recurses forever (stack overflow). The events
-    header claims a re-entrant emit is safe, so the contract is currently
-    false. Headless, deterministic, trivial to pin.
-  - C1.2 (P2) F-8: `broadphaseGrid` left-shifts a NEGATIVE signed value
+  - C1.1 (P2, DONE) F-2: `EventBus::once()` unsubscribed AFTER the handler
+    ran, so a handler that emitted its own type re-entered the wrapper and
+    recursed until the stack overflowed — while the events header promises
+    a re-entrant emit is safe. **Fixed under PE-AUTO-003.4 (VERIFIED)**: the
+    slot is removed BEFORE the handler runs, so the one-shot handler is
+    entered exactly once and the re-entrant emit still reaches the other
+    subscribers. New headless case pins it; the reverted order was
+    mutation-proven to fail it (entered 3 times instead of 1); the full gate
+    is 12/12. The events header now states the rule.
+  - C1.2 (P2, NEXT) F-8: `broadphaseGrid` left-shifts a NEGATIVE signed value
     (undefined behaviour) — cast to `std::uint64_t` before shifting.
   - C1.3 (P2) F-6: the ground-friction decay is unclamped, so a large
     `friction * dt * 25` REVERSES the horizontal velocity.
@@ -117,16 +132,17 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-11, PE-AUTO-003.3)
+## Git state (last updated 2026-12-11, PE-AUTO-003.3 commit)
 
-- **HEAD**: `870785ad6685ffa6038b6558ba92b927a28bc160` (PE-AUTO-003.2: the
-  standing ctest gate made reproducible from a clean build directory —
-  local commit, NOT pushed)
+- **HEAD**: `d3679843726aafb1da5f5bc1953967f1f46fa747` (PE-AUTO-003.3: the F-04
+  flag-vector contract fixed — the out-of-bounds read in `drawWorld` is gone
+  from the source, and the broad audit ledger is in
+  docs/engine_audit_2026-12-11.md — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 7 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 8 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
-  PE-AUTO-003.2 `870785a`, and the earlier local commits — all unpushed;
-  push remains owner-held)
+  PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, and the earlier local
+  commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

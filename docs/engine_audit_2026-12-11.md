@@ -58,8 +58,12 @@ subscribing/unsubscribing (or emitting again) from inside a handler is safe
 … so reentrant emit works"), so the contract is currently false for
 `once()`.
 
-**Status: CONFIRMED (source) — NOT FIXED. Queued.**
-Suggested fix: unsubscribe BEFORE invoking the handler.
+**Status: VERIFIED — fixed and committed under `PE-AUTO-003.4`.**
+The slot is now removed **before** the handler runs. The one-shot handler
+is entered exactly once, a re-entrant emit of the same type still reaches
+the other subscribers, and the new headless case pins all three facts
+(the reverted order was mutation-proven to fail it: entered 3 times
+instead of 1).
 
 ---
 

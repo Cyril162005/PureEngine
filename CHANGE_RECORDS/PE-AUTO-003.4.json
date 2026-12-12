@@ -1,0 +1,76 @@
+{
+  "id": "PE-AUTO-003.4",
+  "date_opened": "2026-12-11",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Make EventBus::once() safe under a re-entrant emit of the same type: the one-shot slot must be removed BEFORE the handler runs, so a handler that emits its own type again cannot re-enter itself (the file header already promises that a re-entrant emit is safe)",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '5. BROAD ENGINEERING (after Phase 1 is verified or safely checkpointed) ... DEBUG by root cause: reproduce -> diagnose -> expected behaviour -> smallest fix -> regression test that fails before and passes after -> build affected targets -> focused + integration tests -> diff review -> record.' and '6. CONTINUOUS QUEUE ... P2 existing subsystem defects' and '7. RECORDS: Register a change record BEFORE modifying (PE-AUTO-003.x: system, subsystem, problem, evidence, justification, authorized files, interfaces preserved, dependencies, plan, tests, acceptance, rollback, result).'",
+  "target_files": [
+    "src/events.h",
+    "tests/hostile_data_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.4.json"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/ (the events boundary lives under it; UNKNOWN - an explicit src/events.h entry is added by this step, after a full read of the file)",
+    "FILE_MAP.json entry tests/hostile_data_test.cpp (PARTIAL; the event contract checks: checkEventThrowAndOnce, checkEventReentrantOnceGaps)",
+    "src/events.h:19-31 (the delivery contract: the snapshot promise, the noexcept promise, the token promise)",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)"
+  ],
+  "existing_behaviour": "src/events.h:113-124 - once() wraps the handler so that it auto-unsubscribes AFTER the call:\n    EventHandler wrapped = [this, token, type, handler](const GameEvent& e) {\n        try { handler(e); } catch (...) {}\n        this->unsubscribe(type, token);\n    };\nThe wrapper is pushed into the live slot list, and emit() (events.h:93-101) snapshots that list before dispatching. If the once-handler emits the SAME event type, the nested emit snapshots the LIVE list - which still contains the wrapper, because the unsubscribe has not run yet - and calls the wrapper again. The handler therefore re-enters itself, and the chain continues until the stack overflows. The file header (events.h:21-24) states the opposite: 'emit() iterates a SNAPSHOT: subscribing/unsubscribing (or emitting again) from inside a handler is safe - membership changes take effect on the NEXT emit, and each nesting level snapshots independently, so reentrant emit works.' The promise holds for subscribe() (the existing check pins the bounded same-bus re-entrant chain) but is FALSE for once(). Reachability: no shipped consumer uses once() today, so the defect is latent - but it is a documented-contract violation with a crash-class outcome, in a boundary that is explicitly documented as re-entrancy-safe.",
+  "intended_behaviour": "once() removes its slot BEFORE the handler runs. The one-shot handler then runs exactly once, no matter what the handler itself emits, and a re-entrant emit of the same type still reaches the OTHER subscribers (the snapshot contract is untouched). The auto-removal guarantee is unchanged: the slot is gone after the call, a throwing handler still leaves no half-dead slot behind, and the token stays retired. One line moves; no signature changes, no consumer migration, no CMake change.",
+  "dependencies": [
+    "the emit() snapshot contract (events.h:93-101) - the in-flight snapshot is a COPY, so erasing the live slot during the dispatch is safe",
+    "the unsubscribe() token lookup (events.h:75-88) - it is the same call the current code makes, only earlier"
+  ],
+  "compatibility_risks": [
+    "The observable difference is confined to the window INSIDE the once-handler: during the handler, the once slot is no longer counted by handlerCount(). The existing checks that pin once() (auto-removal, the throwing handler, the refusals) are unaffected - they all observe the state AFTER the emit.",
+    "The order of the unsubscribe and the handler call changes: a handler that inspects handlerCount() for its own type now sees itself already removed. No shipped consumer uses once() at all, so there is no consumer to migrate.",
+    "The wrapper still catches everything the handler throws, and the slot is removed before the handler, so a throwing handler leaves the bus in the same state as before."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0",
+    "NEW HEADLESS CASE (in checkEventReentrantOnceGaps): a once() handler that emits its own type again must be entered EXACTLY ONCE, the re-entrant emit must still reach the other subscribers, and the once slot must be gone",
+    "MUTATION PROOF: move the unsubscribe back AFTER the handler -> the new case must FAIL (the once-handler is entered 3 times); restore by the reverse edit with SHA-256 equality",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Reverse the single edit in src/events.h (move the unsubscribe back after the handler call) and remove the new test case; no git checkout/restore is needed before the commit exists.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/events.h",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.4.json"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (370 s; then 2 more rebuilds for the mutation and the restore)",
+      "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0",
+      "sha256 src/events.h after the mutation restore -> A235AEA3DEA5BA8DCE4997FC60BEBD3F949F9C3BAC4AFA4480405E4E03FF4BB6 (MATCH with the pre-mutation baseline)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "DEFECT CONFIRMED by source reading and by the new test: src/events.h:113-124 - once() wrapped the handler so that it unsubscribes AFTER the call, so a handler that emitted its own type re-entered the wrapper (the nested emit snapshots the LIVE list, which still held the wrapper) and recursed until the stack overflowed. The file header (events.h:21-24) promises the opposite ('each nesting level snapshots independently, so reentrant emit works'), so the contract was FALSE for once() while it is TRUE for subscribe(). The existing checks covered the bounded same-bus re-entrant chain for subscribe() but NOT the once() + re-entrant emit combination - the gap that let the defect through.",
+      "FIX (one line moved): the wrapper now calls this->unsubscribe(type, token) BEFORE the handler. The one-shot slot is therefore gone before the handler can emit anything, the handler runs exactly once, and a re-entrant emit of the same type still reaches the OTHER subscribers (the snapshot contract is untouched). The auto-removal guarantee is unchanged: the slot is gone after the call, a throwing handler leaves no half-dead slot behind, and the token stays retired. The file header's delivery contract now states the rule explicitly (once() removes its slot BEFORE the handler runs, so a handler that emits its own type again cannot re-enter itself).",
+      "EXISTING CHECKS UNAFFECTED (verified by the green run): checkEventThrowAndOnce (once() fires once, then auto-removes), checkEventReentrantOnceGaps case 1 (the bounded same-bus re-entrant chain for subscribe(): maxDepth 3, calls 4 - unchanged), case 2 (mid-dispatch removal), case 3 (once() refusals), case 4 (once() auto-removal + token retirement), case 5 (a throwing once() fires once and removes itself). The only observable difference is inside the once-handler itself: it no longer sees itself counted in handlerCount() while it runs.",
+      "NEW REGRESSION CASE (headless, in checkEventReentrantOnceGaps): a once() handler that emits its own type must be entered EXACTLY ONCE, the re-entrant emit must still reach the other subscribers (2 calls), and the once slot must be gone. The recursion inside the handler is BOUNDED (it stops re-emitting after three entries) so a broken build fails a named assertion instead of crashing the test process with a stack overflow.",
+      "MUTATION: the order was reverted (unsubscribe after the handler) and the new case failed with exactly the intended message - 'once() must run once even when the handler re-emits the same type (entered 3 times)' - HDT_EXIT=1. The count matches the hand-trace of the defect (the outer emit plus two nested emits). The reverse edit restored src/events.h to the exact pre-mutation bytes (SHA-256 A235AEA3DEA5BA8DCE4997FC60BEBD3F949F9C3BAC4AFA4480405E4E03FF4BB6).",
+      "FILE_MAP: src/events.h had NO entry (the src/ directory entry is knowledge_status UNKNOWN), so it was inspected in full (all 157 lines read) and an explicit entry was added (purpose, dependencies, the delivery-contract invariants including the new once() rule, associated tests, knowledge_status VERIFIED) before the edit.",
+      "BUILD + RUN: the narrow hostile_data_test target builds clean (BUILD_EXIT=0) and the suite PASSES; the full standing gate is 12/12 (CTEST_EXIT=0)."
+    ],
+    "failures": [
+      "The first hostile_data_test rebuild of this step TIMED OUT at the 1200 s shell limit with no output and was killed. The host was at ~0.98 GB free RAM (java at 745 MB plus 422 MB, Edge at ~2.5 GB - none of it mission-spawned). State was verified after the interruption: no orphaned MSBuild/cl/link/cmake processes (tasklist), and build/Release/hostile_data_test.exe was untouched (still the 22:49 binary from the previous green build). The interrupted attempt had deleted the target's .obj, so the next build recompiled everything and completed in 370 s once the memory pressure eased. The interrupted attempt is kept on the record.",
+      "The new test BOUNDS the recursion instead of letting it run to a stack overflow. The unbounded behaviour (the crash) is therefore not exercised by CI - the deterministic assertion (entered 3 times instead of 1) is what the mutation proof demonstrates."
+    ],
+    "git_checkpoint": "d3679843726aafb1da5f5bc1953967f1f46fa747 (base; this fix is committed on top of it - the commit hash is recorded in CURRENT_STATE.md)",
+    "remaining_risks": [
+      "No shipped consumer uses once() today, so the fix changes no shipped behaviour; it makes the documented re-entrancy promise true for once() as well.",
+      "The crash-class outcome (stack overflow) is not exercised by the test by design - the bounded assertion covers the same defect deterministically.",
+      "The other audit findings (F-3..F-8) remain CONFIRMED (source) and NOT FIXED; each is queued separately in CURRENT_STATE.md."
+    ],
+    "final_status": "VERIFIED"
+  }
+}
