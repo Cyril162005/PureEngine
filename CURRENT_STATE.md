@@ -18,8 +18,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   records registered. **Phase 1 COMPLETE (VERIFIED, committed as 2e480ef);
   Phase 2 (broad engineering loop) ACTIVE — PE-AUTO-003.2 (870785a),
   PE-AUTO-003.3 (d367984), PE-AUTO-003.4 (cc0a697), PE-AUTO-003.5
-  (53dc7cb) and PE-AUTO-003.6 VERIFIED; the audit ledger is in
-  docs/engine_audit_2026-12-11.md.**
+  (53dc7cb), PE-AUTO-003.6 (90d110f) and PE-AUTO-003.7 VERIFIED; the audit
+  ledger is in docs/engine_audit_2026-12-11.md.**
 - **Day-boundary re-verification (2026-12-12T00:02Z)**: the protected
   baselines still match — Testing/HarnessA.txt 55F63F8A,
   Testing/HarnessB.txt A89E23D3, agent_evidence/row7_before.txt +
@@ -85,9 +85,9 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     new headless check passes, the full gate is 12/12, and 3 mutations were
     each caught (the bounds-check removal reproduced an ACCESS VIOLATION).
     **F-2..F-8 remain CONFIRMED (source) and NOT FIXED** — each needs its
-    own change record. **F-2 (PE-AUTO-003.4), F-6 and F-3 (PE-AUTO-003.5)
-    and F-8 (PE-AUTO-003.6) are now fixed and VERIFIED**; F-4, F-5 and F-7
-    remain open.
+    own change record. **F-2 (PE-AUTO-003.4), F-6 and F-3 (PE-AUTO-003.5),
+    F-8 (PE-AUTO-003.6) and F-5 (PE-AUTO-003.7) are now fixed and
+    VERIFIED**; F-4 and F-7 remain open.
   - C1.1 (P2, DONE) F-2: `EventBus::once()` unsubscribed AFTER the handler
     ran, so a handler that emitted its own type re-entered the wrapper and
     recursed until the stack overflowed — while the events header promises
@@ -131,9 +131,18 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     12/12 with the physics-dependent test targets rebuilt, and
     PureEngine/Platformer/Pong were verified by object-only compiles
     (no link; PureEngine.exe byte-identical CC187A69).
-  - C1.4 (P3) F-5: `commitMeshAttach` can half-commit (the registry and the
-    scene table are swapped before the entity-index check).
-  - C1.6 (P3) F-4: `Renderer::drawAABBs` ignores `alive` and uses the local
+  - C1.4 (P3, DONE) F-5: `commitMeshAttach` could half-commit — **fixed and
+    verified under PE-AUTO-003.7**. The commit swapped the renderer registry
+    and the scene mesh-file table FIRST and only then rejected an
+    out-of-range entity index, returning false (the caller is told nothing
+    changed) while the live state had already changed. The entity-index
+    validation now runs in the precondition block, before the first
+    mutation, so the commit phase is genuinely infallible. The new headless
+    pin reproduces the old half-commit when the check is moved back (the
+    range, the table and the registry had all changed although the commit
+    returned false). The Blueprint **P-COMMIT** pin is untouched — it stays
+    a NOT-PROVEN, owner-held stub.
+  - C1.6 (P3, NEXT) F-4: `Renderer::drawAABBs` ignores `alive` and uses the local
     position for parented entities.
   - C1.7 (P4) F-7: `Renderer::destroyAll()` never resets `aabbVAO`/`aabbVBO`.
   - C2 (P4) per-target CWD-independence audit — DONE (folded into A2/A2b)
@@ -163,17 +172,17 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-12, PE-AUTO-003.5 commit)
+## Git state (last updated 2026-12-12, PE-AUTO-003.6 commit)
 
-- **HEAD**: `53dc7cb705957e7cc6edb6351abbfcb93614e17a` (PE-AUTO-003.5:
-  the ground-friction decay reversal (F-6) and the sandbox-vs-static
-  pass-through hole (F-3) are fixed — local commit, NOT pushed)
+- **HEAD**: `90d110f19fbc8a4d168f6617906cc0ebc4cd683e` (PE-AUTO-003.6:
+  the `broadphaseGrid` cell-key undefined behaviour is removed — local
+  commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 10 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 11 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
-  PE-AUTO-003.5 `53dc7cb`, and the earlier local commits — all unpushed;
-  push remains owner-held)
+  PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, and the earlier local
+  commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

@@ -1,0 +1,88 @@
+{
+  "id": "PE-AUTO-003.7",
+  "date_opened": "2026-12-12",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Make commitMeshAttach atomic: the entity-index check must run BEFORE the first mutation, so a refused commit leaves the live renderer registry, the scene mesh-file table and the entity mesh references exactly as they were (today the commit swaps the registry and the table first and only then rejects an out-of-range entity index - a half-commit that returns false while the live state has already changed)",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '5. BROAD ENGINEERING (after Phase 1 is verified or safely checkpointed) ... DEBUG by root cause: reproduce -> diagnose -> expected behaviour -> smallest fix -> regression test that fails before and passes after -> build affected targets -> focused + integration tests -> diff review -> record.' and '6. CONTINUOUS QUEUE ... P2 existing subsystem defects' and '7. RECORDS: Register a change record BEFORE modifying (PE-AUTO-003.x: system, subsystem, problem, evidence, justification, authorized files, interfaces preserved, dependencies, plan, tests, acceptance, rollback, result).'",
+  "target_files": [
+    "src/scene_mesh_attach.h",
+    "tests/hostile_data_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.7.json"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/scene_mesh_attach.h (VERIFIED; the atomic-staging invariant at :9-13 and the scene-owned-range invariant)",
+    "Blueprint/PURE_ENGINE_V3.md:6455-6462 (the shared stage-and-attach helper)",
+    "src/scene_mesh_attach.h:9-13 (the header contract: all fallible operations happen during staging; the commit phase consists ONLY of noexcept moves and integer assignments; if staging fails, live state is unchanged)",
+    "src/scene_mesh_attach.h:160-191 (the commit phase)",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)"
+  ],
+  "existing_behaviour": "src/scene_mesh_attach.h:162-191 - commitMeshAttach runs three precondition checks (staged.success, staged.base, staged.count), then COMMITS the renderer state (renderer.attachSceneMeshes - a noexcept registry swap plus the scene-owned range update) and the scene mesh-file table (scene.meshFiles = std::move(...)), and only THEN walks the staged entity updates. Inside that walk it checks the entity index and returns false when the index is out of range - with the comment 'This should never happen if staging validated correctly'. The consequence is a HALF-COMMIT: the function returns false (the caller is told the operation failed and, per the header contract, that the live state is unchanged) while the renderer registry HAS been swapped and the scene mesh-file table HAS been replaced. The entities updated before the bad index keep their new meshRef/meshId as well. The header contract and the FILE_MAP invariant both promise that the commit phase consists only of noexcept moves and that a failure leaves the live state unchanged.",
+  "intended_behaviour": "Every check that can reject the commit runs BEFORE the first mutation. The entity-index validation is therefore lifted out of the entity-update walk and into the precondition block at the top of the function, so a staged result carrying an out-of-range entity index is refused with the live state completely untouched - the renderer registry, the scene-owned range, the scene mesh-file table and every entity reference stay exactly as they were. The commit phase below the checks is then genuinely infallible: the registry swap, the table move and the integer assignments, nothing else. The success path is unchanged - the same registry, the same table, the same entity references, the same return value.",
+  "dependencies": [
+    "renderer.h (Renderer::attachSceneMeshes - the noexcept registry swap and the scene-owned range update; MeshRegistry)",
+    "scene.h (Scene::meshFiles and Scene::entities - the two committed pieces of scene state)",
+    "mesh3d_obj.h (loadMeshFromObj - the staging load, untouched by this step)"
+  ],
+  "compatibility_risks": [
+    "The SUCCESS path must stay byte-identical: the same registry is committed, the same table is committed, the same entities get the same meshRef and meshId, and the function still returns true. The change only reorders a pure check ahead of the mutations.",
+    "The rejected path now leaves the live state untouched where it previously half-committed. That is the CONTRACT the header and FILE_MAP already promise, so the change closes a hole rather than altering a promise - but it IS an observable difference in the failure case and is recorded as such.",
+    "The shipped callers cannot reach the failure today: attachSceneMeshesForReload builds the entity indices from the scene's own entities (valid by construction) and meshAssign validates the index against scene.entities.size() before staging, and the scene cannot change size in between (single-threaded, no callbacks between staging and commit). The fix therefore changes no shipped behaviour today.",
+    "The staged result is a plain struct that the TESTS can construct directly, so the failure path is reachable headlessly without any file I/O and without GL (the registry state is pure CPU state)."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\\\Release\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0",
+    "NEW HEADLESS CASE (P-ATOMIC): a commit whose staged entity update carries an OUT-OF-RANGE entity index must be refused AND must leave the scene-owned mesh range, the registry, the scene mesh-file table and the entity references untouched (no half-commit)",
+    "NEW HEADLESS CASE (P-ATOMIC): the SUCCESS path in the same check still commits the registry, the range, the table and the entity references exactly as before",
+    "MUTATION PROOF: move the entity-index check back into the update walk (after the two commits) -> the new case must FAIL (the range and the table changed although the commit was refused); restore by the reverse edit with SHA-256 equality",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Reverse the single edit block in src/scene_mesh_attach.h (move the entity-index validation back into the update walk) and remove the new test case; no git checkout/restore is needed before the commit exists.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/scene_mesh_attach.h",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.7.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/engine_audit_2026-12-11.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (270 s after the rename repair; 2 more rebuilds for the mutation and the restore)",
+      "cd build && .\\\\Release\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (34.79 s)",
+      "MSBuild build\\\\PureEngine.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=x64 /m:1 -> EXIT=0 (OBJECT-ONLY: main.cpp compiles, NO link step runs) - main.cpp is the only other consumer of scene_mesh_attach.h",
+      "sha256 build\\\\Release\\\\PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED - the mission never relinks it)",
+      "sha256 src/scene_mesh_attach.h after the mutation restore -> 5EC3416E770609E22E3F2CCBE18FCED773098C95A5AF58BC12FDBB37FC602370 (MATCH with the pre-mutation baseline)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "F-5 CONFIRMED by source reading and by the new test: src/scene_mesh_attach.h:162-191 (pre-fix) - commitMeshAttach checked the staged result, then COMMITTED the renderer state (renderer.attachSceneMeshes - the noexcept registry swap plus the scene-owned range update) and the scene mesh-file table, and only THEN walked the staged entity updates, where an out-of-range entity index returned false with the comment 'This should never happen if staging validated correctly'. The returned false tells the caller the operation failed, and the header contract (scene_mesh_attach.h:9-13) and the FILE_MAP invariant promise that a failure leaves the live state unchanged - but the live state HAD already changed: the registry was swapped, the range was set and the table was replaced. That is the half-commit the audit described.",
+      "F-5 FIX: the entity-index validation is lifted out of the entity-update walk and into the precondition block at the top of the function, so every check that can reject the commit runs BEFORE the first mutation. The commit phase below the checks is then genuinely infallible - the registry swap, the table move and the integer assignments, nothing else - exactly as the header promises. The success path is unchanged: the same registry, the same range, the same table, the same entity references, the same return value.",
+      "NEW REGRESSION CASE (headless, no file I/O and no GL - the registry state is pure CPU state): a staged result carrying an out-of-range entity index (index 7 in a one-entity scene) must be refused AND must leave the scene-owned mesh range, the registry, the scene mesh-file table and the entity mesh references exactly as they were. The same check also pins the SUCCESS path (a valid index still commits the range, the registry, the table and the entity references), so the fix cannot be satisfied by simply refusing everything.",
+      "MUTATION PROOF: the index check was moved back into the update walk (after the two commits) and the new case failed with exactly the intended messages - 'a refused commit must not change the scene-owned mesh range', 'must not change the scene mesh-file table', 'must not register the candidate meshes' and 'must not touch the live registry' - HDT_EXIT=1. The four failures together ARE the half-commit, reproduced. The reverse edits restored src/scene_mesh_attach.h to the exact pre-mutation bytes (SHA-256 5EC3416E770609E22E3F2CCBE18FCED773098C95A5AF58BC12FDBB37FC602370).",
+      "THE BLUEPRINT P-COMMIT PIN IS NOT TOUCHED: the test file already carried a placeholder named checkMeshCommitAtomicity (the P-COMMIT stub: 'we will implement it after the helper exists', the ledger line 'EXECUTED=10 SKIPPED=1 (P-COMMIT stub)'). The first build of this step FAILED with 'function checkMeshCommitAtomicity(void) already has a body' (C2084) - the name collided. The new check was therefore RENAMED to checkMeshCommitNoHalfCommit, and the P-COMMIT stub, its placeholder body and the ledger line are left exactly as they were: P-COMMIT stays NOT PROVEN and owner-held. The new pin is an additional, separately named check; no claim is made about the Blueprint pin's status.",
+      "BUILD + RUN: the narrow hostile_data_test target builds clean (BUILD_EXIT=0) and the suite PASSES ('hostile_data_test: PASS', exit 0). The full standing gate is 12/12 (CTEST_EXIT=0). No other gate target includes scene_mesh_attach.h (only hostile_data_test.cpp and src/main.cpp do), so no other test binary was stale.",
+      "CONSUMER COMPILES: src/main.cpp (the only other consumer) was verified by an OBJECT-ONLY compile (MSBuild /t:ClCompile, no link step) with exit 0. build/Release/PureEngine.exe is byte-identical (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D) - the mission never relinks it, so the shipped executable still carries the PRE-FIX code until the owner next links it.",
+      "NO SIGNATURE CHANGED, no consumer migrated, no CMakeLists.txt edit, no new dependency, no gameplay change. The change is the reordering of one pure check inside one existing function body."
+    ],
+    "failures": [
+      "The first build of this step FAILED (BUILD_EXIT=1) with 'error C2084: function bool checkMeshCommitAtomicity(void) already has a body': the new check collided with the pre-existing P-COMMIT placeholder of the same name. No binary was produced by that build (the previous exe was untouched). The check was renamed to checkMeshCommitNoHalfCommit and the build succeeded. The failed attempt is kept on the record.",
+      "While renaming, one edit accidentally removed four lines of the new check's body (the ok flag, the renderer, the scene and the scene name); the missing lines were restored by the next edit, and the final test-file diff was inspected line by line (107 insertions, 1 deletion - the deletion is the single failure-list line that gained the new check). The final sources are the intended ones and the SHA-256 baselines are recorded after the repair, not before.",
+      "The F-5 fix changes the observable result of the FAILURE path: a refused commit now leaves the live state untouched where it previously half-committed. That is the contract the header and FILE_MAP already promise, so the change closes a hole - but it IS an observable difference in the failure case and is recorded here rather than presented as a no-op. No shipped caller can reach that failure path today (the reload helper builds valid indices by construction and meshAssign validates the index before staging), so no shipped behaviour changes."
+    ],
+    "git_checkpoint": "90d110f19fbc8a4d168f6617906cc0ebc4cd683e (base; this fix is committed on top of it - the commit hash is recorded in CURRENT_STATE.md)",
+    "remaining_risks": [
+      "The shipped build/Release/PureEngine.exe still contains the PRE-FIX code (the mission never relinks it). The source fix is verified; the executable needs the owner's next link to pick it up. The half-commit is therefore still reachable in the CURRENT shipped binary until then.",
+      "No shipped caller can reach the half-commit today (the reload helper builds valid indices by construction; meshAssign validates the index against scene.entities.size() before staging, and the scene cannot change size between staging and commit - single-threaded, no callbacks). The defect was latent, and the fix is a contract repair rather than a shipped-behaviour repair.",
+      "The Blueprint P-COMMIT pin remains a NOT-PROVEN stub (owner-held). The new check pins the commit-phase atomicity for the F-5 failure mode only - it does not attempt the P-COMMIT scenario (a staging allocation failure), so the ledger line 'EXECUTED=10 SKIPPED=1 (P-COMMIT stub)' stays accurate.",
+      "The other audit findings (F-4 drawAABBs, F-7 destroyAll name reset) remain CONFIRMED (source) and NOT FIXED; each is queued separately in CURRENT_STATE.md."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

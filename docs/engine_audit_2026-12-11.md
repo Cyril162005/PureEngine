@@ -121,7 +121,15 @@ caller is told "nothing changed" while the live state already changed. The
 file header and `FILE_MAP.json` both promise that the commit phase consists
 only of noexcept moves.
 
-**Status: CONFIRMED (source) — NOT FIXED. Queued.**
+**Status: VERIFIED — fixed and committed under `PE-AUTO-003.7`.**
+The entity-index validation now runs in the precondition block, *before*
+the first mutation, so the commit phase below it is genuinely infallible
+(moves and assignments only). A refused commit leaves the registry, the
+scene-owned range, the mesh-file table and the entity references exactly
+as they were. The new headless pin reproduces the old half-commit when
+the check is moved back: the range, the table and the registry had all
+changed although the commit returned false. The Blueprint **P-COMMIT**
+pin is untouched — it stays a NOT-PROVEN, owner-held stub.
 
 ---
 

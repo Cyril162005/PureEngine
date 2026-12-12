@@ -170,6 +170,21 @@ inline bool commitMeshAttach(
     // Verify preconditions
     if (staged.base != sceneMeshRefBase) return false;
     if (staged.count != static_cast<int>(staged.newMeshFiles.size())) return false;
+    // PE-AUTO-003.7 (F-5): the entity-index check is a PRECONDITION, so
+    // it runs BEFORE the first mutation. The old order committed the
+    // renderer registry and the scene mesh-file table first and only
+    // THEN rejected an out-of-range entity index - returning false (the
+    // caller is told the operation failed, and per the header contract
+    // that the live state is unchanged) while the live state had ALREADY
+    // changed. That was a half-commit. Validating every index up front
+    // makes the commit phase below genuinely infallible: it is only
+    // moves and integer assignments, exactly as the header promises.
+    for (const auto& update : staged.entityUpdates) {
+        if (update.first < 0 ||
+            update.first >= static_cast<int>(scene.entities.size())) {
+            return false;
+        }
+    }
 
     // 1. Commit renderer state (noexcept swap + range update)
     renderer.attachSceneMeshes(std::move(staged.candidateRegistry), staged.base, staged.count);
@@ -177,12 +192,9 @@ inline bool commitMeshAttach(
     // 2. Commit scene meshFiles (noexcept move)
     scene.meshFiles = std::move(staged.newMeshFiles);
 
-    // 3. Apply entity meshRef/meshId updates
+    // 3. Apply entity meshRef/meshId updates (the indices were validated
+    //    above, so this loop cannot fail)
     for (const auto& [entityIndex, meshRef] : staged.entityUpdates) {
-        if (entityIndex < 0 || entityIndex >= static_cast<int>(scene.entities.size())) {
-            // This should never happen if staging validated correctly
-            return false;
-        }
         scene.entities[entityIndex].meshRef = meshRef;
         scene.entities[entityIndex].meshId = sceneMeshRefBase + meshRef - 1;
     }

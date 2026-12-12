@@ -12073,6 +12073,107 @@ static bool checkMeshConflict() {
     return true;
 }
 
+// P-ATOMIC: the commit phase must be ATOMIC. A staged result whose
+// entity update carries an OUT-OF-RANGE entity index must be refused
+// WITHOUT touching the live state. Before PE-AUTO-003.7 the commit
+// swapped the renderer registry and the scene mesh-file table FIRST and
+// only then rejected the bad index - returning false (the caller is told
+// nothing changed) while the live state had ALREADY changed: a
+// half-commit. The staged result is a plain struct, so the failure path
+// is reachable headlessly with no file I/O and no GL (the registry state
+// is pure CPU state).
+static bool checkMeshCommitNoHalfCommit() {
+    bool ok = true;
+    pe::Renderer renderer;
+    pe::Scene scene;
+    scene.name = "patomic";
+    scene.entities.push_back(pe::Entity(pe::Vec3(0, 0, 0), 0.0f, pe::Vec3(1, 1, 1),
+                                        pe::Vec3(0.5f, 0.5f, 0.0f), 0));
+    // A non-scene mesh that must survive the refused commit untouched.
+    renderer.registerMesh(3, std::vector<float>{3, 3, 3});
+    const pe::Renderer::MeshRegistry before = renderer.snapshotMeshRegistry();
+    int baseBefore = -1, countBefore = -1;
+    renderer.sceneMeshIdRange(baseBefore, countBefore);
+
+    // The staged result with an out-of-range entity index (the scene has
+    // ONE entity; the update targets index 7).
+    pe::MeshAttachStagedResult staged;
+    staged.success = true;
+    staged.base = 64;
+    staged.count = 1;
+    staged.newMeshFiles = {"mesh_tetrahedron.obj"};
+    pe::Renderer::MeshRegistry candidate = before;
+    candidate[64] = std::vector<float>(15, 1.0f);
+    staged.candidateRegistry = std::move(candidate);
+    staged.entityUpdates = {{7, 1}};
+
+    if (pe::commitMeshAttach(renderer, scene, std::move(staged), 64)) {
+        std::cerr << "P-ATOMIC: a commit with an out-of-range entity index must be refused\n";
+        ok = false;
+    }
+    // The live state must be UNTOUCHED - no half-commit.
+    int baseAfter = -1, countAfter = -1;
+    renderer.sceneMeshIdRange(baseAfter, countAfter);
+    if (baseAfter != baseBefore || countAfter != countBefore) {
+        std::cerr << "P-ATOMIC: a refused commit must not change the scene-owned mesh range\n";
+        ok = false;
+    }
+    if (!scene.meshFiles.empty()) {
+        std::cerr << "P-ATOMIC: a refused commit must not change the scene mesh-file table\n";
+        ok = false;
+    }
+    if (renderer.hasRegisteredMesh(64) || renderer.isSceneMeshId(64)) {
+        std::cerr << "P-ATOMIC: a refused commit must not register the candidate meshes\n";
+        ok = false;
+    }
+    const pe::Renderer::MeshRegistry after = renderer.snapshotMeshRegistry();
+    if (after.size() != before.size() || after.at(3) != before.at(3)) {
+        std::cerr << "P-ATOMIC: a refused commit must not touch the live registry\n";
+        ok = false;
+    }
+    if (scene.entities[0].meshRef != 0 || scene.entities[0].meshId != 0) {
+        std::cerr << "P-ATOMIC: a refused commit must not change the entity mesh references\n";
+        ok = false;
+    }
+
+    // --- The SUCCESS path still commits everything (the fix must not
+    //     break the happy path) ---
+    {
+        pe::MeshAttachStagedResult good;
+        good.success = true;
+        good.base = 64;
+        good.count = 1;
+        good.newMeshFiles = {"mesh_tetrahedron.obj"};
+        pe::Renderer::MeshRegistry candidateGood = renderer.snapshotMeshRegistry();
+        candidateGood[64] = std::vector<float>(15, 2.0f);
+        good.candidateRegistry = std::move(candidateGood);
+        good.entityUpdates = {{0, 1}};
+        if (!pe::commitMeshAttach(renderer, scene, std::move(good), 64)) {
+            std::cerr << "P-ATOMIC: a valid commit must succeed\n";
+            ok = false;
+        }
+        int baseOk = -1, countOk = -1;
+        renderer.sceneMeshIdRange(baseOk, countOk);
+        if (baseOk != 64 || countOk != 1) {
+            std::cerr << "P-ATOMIC: a valid commit must set the scene-owned range\n";
+            ok = false;
+        }
+        if (scene.meshFiles.size() != 1 || scene.meshFiles[0] != "mesh_tetrahedron.obj") {
+            std::cerr << "P-ATOMIC: a valid commit must set the scene mesh-file table\n";
+            ok = false;
+        }
+        if (!renderer.hasRegisteredMesh(64) || !renderer.isSceneMeshId(64)) {
+            std::cerr << "P-ATOMIC: a valid commit must register the candidate meshes\n";
+            ok = false;
+        }
+        if (scene.entities[0].meshRef != 1 || scene.entities[0].meshId != 64) {
+            std::cerr << "P-ATOMIC: a valid commit must set the entity mesh references\n";
+            ok = false;
+        }
+    }
+    return ok;
+}
+
 // Path-safety pins: reject meshfile with illegal characters
 static bool checkMeshPathSafety() {
     const fs::path tmpDir = fs::temp_directory_path() / "pureengine_meshpath_test";
@@ -12297,6 +12398,11 @@ int main() {
     const bool meshConflictOk = checkMeshConflict();      // CPU-corrected (production conflict scan)
     const bool meshPathOk = checkMeshPathSafety();        // CPU as-authored
     const bool meshCommitOk = true; // P-COMMIT: NOT PROVEN - the stub has no test body (authoring pending owner decision)
+    // PE-AUTO-003.7 (F-5): a separately named pin for the commit-phase
+    // ATOMICITY. It does NOT fill the P-COMMIT stub (that Blueprint pin
+    // stays NOT PROVEN and owner-held) - this check only pins that a
+    // refused commit leaves the live state untouched.
+    const bool meshAtomicOk = checkMeshCommitNoHalfCommit();
     std::cout << "MESH-PIN LEDGER: EXECUTED=10 SKIPPED=1 (P-COMMIT stub) chain=" << meshChainOk
               << " coll=" << meshCollOk << " reload=" << meshReloadOk << " dup=" << meshDupOk
               << " assign=" << meshAssignOk << " reject=" << meshRejectOk << " shrink=" << meshShrinkOk
@@ -12481,7 +12587,7 @@ int main() {
         // Step 362 pins
         !meshChainOk || !meshCollOk || !meshReloadOk || !meshDupOk || !meshAssignOk ||
         !meshRejectOk || !meshShrinkOk || !meshStartupOk || !meshConflictOk ||
-        !meshPathOk || !meshCommitOk) {
+        !meshPathOk || !meshCommitOk || !meshAtomicOk) {
         std::cerr << "hostile_data_test: FAILED\n";
         return 1;
     }

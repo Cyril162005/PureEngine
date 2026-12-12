@@ -83,13 +83,14 @@
       "invariants": [
         "Atomic staging: all fallible ops in staging; commit is noexcept moves only (:9-13 header contract)",
         "Duplicate meshfile rejection at :83 (hasDuplicateMeshFiles); OBJ load rejection :92-97 (NOT PROVEN - bool interface); conflict scan :140-143",
-        "Scene-owned range assigned only in commit (:175)"
+        "Scene-owned range assigned only in commit (:175)",
+        "The entity-index validation is a PRECONDITION and runs BEFORE the first mutation, so a refused commit leaves the registry, the scene-owned range, the mesh-file table and the entity references untouched (PE-AUTO-003.7)"
       ],
       "associated_tests": [
-        "hostile_data_test (P-COLL, P-RELOAD, P-DUP, P-REJECT, P-SHRINK, P-CONFLICT, P-ASSIGN)"
+        "hostile_data_test (P-COLL, P-RELOAD, P-DUP, P-REJECT, P-SHRINK, P-CONFLICT, P-ASSIGN, and the PE-AUTO-003.7 commit-atomicity pin checkMeshCommitNoHalfCommit)"
       ],
       "change_risk": "high",
-      "last_verified_revision": "41e423b516523e55934ea4f5c5da48ccafed96b7",
+      "last_verified_revision": "90d110f19fbc8a4d168f6617906cc0ebc4cd683e",
       "knowledge_status": "VERIFIED"
     },
     {
