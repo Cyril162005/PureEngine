@@ -10598,6 +10598,43 @@ static bool checkPartialInitTeardown() {
     glfwTerminate();
     return ok;
 }
+// PE-AUTO-003.9 (F-7): the TEARDOWN contract. destroyAll() must delete
+// every owned GL object AND reset every owned name to 0 - the AABB
+// VAO/VBO included. The teardown calls glDelete*, so the check needs a
+// REAL GL context: it reuses the repo's hidden-window boilerplate (the
+// same pattern as checkPartialInitTeardown).
+static bool checkTeardownResetsOwnedNames() {
+    GLFWwindow* w = createHeadlessGlContext();
+    if (!w) { std::cerr << "teardown test skipped: no GL context\n"; return true; }
+    bool ok = true;
+    pe::Renderer r;
+    if (!r.init()) {
+        std::cerr << "teardown: the renderer must initialize in a real GL context\n";
+        ok = false;
+    } else {
+        // The initialized renderer owns GL objects - the count must be
+        // non-zero, or the check below would pass VACUOUSLY.
+        const int before = r.ownedGlNameCount();
+        if (before <= 0) {
+            std::cerr << "teardown: the initialized renderer must own GL objects (the count is "
+                      << before << ")\n";
+            ok = false;
+        }
+        // The teardown: shutdown() runs destroyAll(), which must leave
+        // NO owned name set. Before PE-AUTO-003.9 the two AABB names
+        // kept the ids of the objects it had just deleted.
+        r.shutdown();
+        const int after = r.ownedGlNameCount();
+        if (after != 0) {
+            std::cerr << "teardown: after shutdown EVERY owned GL name must be reset to 0 ("
+                      << after << " still set)\n";
+            ok = false;
+        }
+    }
+    glfwDestroyWindow(w);
+    glfwTerminate();
+    return ok;
+}
 // Step 336: the font DRAW-side layout contract - the index-slot advance with
 // the glyph-less skip. font.h documents the rule ("the CALLER skips the draw
 // but still consumes the advance slot - so spaces gap correctly") and the
@@ -12610,6 +12647,7 @@ int main() {
     const bool particleContractOk = checkParticleContract();
     const bool lightingCapOk = checkLightingCap();
     const bool partialInitOk = checkPartialInitTeardown();
+    const bool teardownNamesOk = checkTeardownResetsOwnedNames();
     const bool fontDrawOk = checkFontDrawLayout();
     const bool digitUvOk = checkDigitUvAtlas();
     const bool dropCamFitOk = checkDropCamFit();
@@ -12638,7 +12676,7 @@ int main() {
         !platLevelsOk || !platLandingOk || !platSwitchOk || !platGoalOk ||
         !platClimbOk || !inputEdgesOk ||         !volumeClampOk || !muteToggleOk || !perSoundVolumeOk ||
         !musicVolumeIndepOk || !preInitGuardsOk || !volumeMatrixOk || !audioDeviceLifecycleOk ||
-        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
+        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !teardownNamesOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
         // Step 362 pins
         !meshChainOk || !meshCollOk || !meshReloadOk || !meshDupOk || !meshAssignOk ||
         !meshRejectOk || !meshShrinkOk || !meshStartupOk || !meshConflictOk ||

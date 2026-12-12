@@ -179,7 +179,15 @@ resets all names to 0") is not met for `aabbVAO` / `aabbVBO`. A second
 `destroyAll()` would delete stale names, and a recycled GL id would make
 that delete a live, unrelated object.
 
-**Status: CONFIRMED (source) — NOT FIXED. Queued.**
+**Status: VERIFIED — fixed and committed under `PE-AUTO-003.9`.**
+The reset block now covers every owned name — the two AABB names
+included. A thin public accessor (`ownedGlNameCount()`) makes the
+contract observable: it reports how many owned GL names are still set,
+and `0` means the renderer owns no GL object any more. The new headless
+check (with a real GL context, as the teardown calls `glDelete*`) proves
+it: after `shutdown()` the count must be `0`. Removing the two resets
+made it fail with *"after shutdown EVERY owned GL name must be reset to
+0 (2 still set)"*.
 
 ---
 

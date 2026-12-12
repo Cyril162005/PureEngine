@@ -1,0 +1,97 @@
+{
+  "id": "PE-AUTO-003.9",
+  "date_opened": "2026-12-12",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Make Renderer::destroyAll() honour its documented teardown contract: it deletes every owned GL object AND resets every owned name to 0. Today it deletes aabbVAO/aabbVBO but leaves both names set, so the renderer keeps claiming to own a VAO/VBO it already deleted - a second teardown would delete a stale name, and a recycled GL id would make that delete hit a live unrelated object",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '5. BROAD ENGINEERING (after Phase 1 is verified or safely checkpointed) ... DEBUG by root cause: reproduce -> diagnose -> expected behaviour -> smallest fix -> regression test that fails before and passes after -> build affected targets -> focused + integration tests -> diff review -> record.' and '6. CONTINUOUS QUEUE ... P2 existing subsystem defects' and '7. RECORDS: Register a change record BEFORE modifying (PE-AUTO-003.x: system, subsystem, problem, evidence, justification, authorized files, interfaces preserved, dependencies, plan, tests, acceptance, rollback, result).'",
+  "target_files": [
+    "src/renderer.h",
+    "tests/hostile_data_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.9.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md",
+    "docs/engine_audit_2026-12-11.md"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/renderer.h (PARTIAL - the file is large; the regions read for this step are the init() failure paths, the drawAABBs overlay and the destroyAll()/member block; the CRLF line-ending invariant applies)",
+    "src/renderer.h:1256-1259 (the documented TEARDOWN contract: destroyAll deletes every owned GL object and resets all names to 0; safe at ANY point of a partial init)",
+    "src/renderer.h:1308-1335 (destroyAll: the delete calls and the reset block)",
+    "src/renderer.h:1337-1349 (the owned GL names: aabbVAO/aabbVBO at :1346)",
+    "src/renderer.h:141-153 and :288-291 (init(): the AABB names are created at :288-291, and the failure paths call destroyAll())",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)"
+  ],
+  "existing_behaviour": "src/renderer.h:1308-1335 - destroyAll() deletes textVAO/textVBO, aabbVAO/aabbVBO (:1315-1316), worldVAO/worldVBO, the two programs, the font atlas, the entity textures and the checker, and then the reset block (:1324-1334) zeroes textVAO, textVBO, worldVAO, worldVBO, shaderProgram, litProgram, litTransformLocation, litColorLocation, fontTexture, clears entityTextures and zeroes checkerTexture. aabbVAO and aabbVBO are NOT in that block, so both members keep the names of objects that were just deleted (glDeleteVertexArrays/glDeleteBuffers take a const GLuint* and never write the name back). The two members are declared at :1346. The documented contract at :1256-1257 says destroyAll 'deletes every owned GL object and resets all names to 0' - for the two AABB names that promise is false. Consequences: (a) the renderer still claims to own a VAO/VBO it no longer owns (the debug overlay would bind a deleted VAO); (b) a SECOND teardown deletes the stale names, and because GL recycles deleted names, that delete can hit a LIVE unrelated object that has since taken the same id; (c) destroyAll is the single cleanup path for every init() failure (:151, :161, :167, :205, :225, :233, :251, :308) and for shutdown() (:347), so the contract is violated on every one of those paths. Reachability: LATENT in the shipped path - main.cpp returns immediately after an init failure and calls shutdown() exactly once after the loop, so no second teardown happens today. The defect is a contract break in a boundary that is explicitly documented as safe at ANY point of a partial init.",
+  "intended_behaviour": "destroyAll() resets EVERY owned GL name to 0, the two AABB names included - two assignments in the reset block, in the same order as the delete calls. To make the contract observable without GL-framebuffer pixel work, one thin public accessor is added: ownedGlNameCount() reports how many owned GL names are still set (0 means the renderer owns no GL object any more). The accessor is additive: no existing signature changes, no consumer is migrated, no CMake change. The fix is deliberately the smallest possible change to the reset block.",
+  "dependencies": [
+    "entity.h (unchanged by this step)",
+    "math/mat4.h (unchanged by this step)",
+    "the GL context the teardown runs in (glDeleteVertexArrays/glDeleteBuffers/glDeleteProgram/glDeleteTextures - unchanged by this step)"
+  ],
+  "compatibility_risks": [
+    "The fix changes only the post-teardown VALUE of two members (they become 0 instead of keeping a deleted name). Nothing in the shipped path reads them after a teardown - shutdown() is the last renderer call before the window is destroyed - so no shipped behaviour changes.",
+    "The new accessor is a public method on an existing class (additive). It reads only the member names; it makes no GL call and cannot change any state.",
+    "renderer.h is CRLF (1328 CRLF, 0 bare LF) and the edit tool must not rewrite the endings; the file's SHA-256 and the CRLF/LF counts are recorded before and after every mutation to prove it.",
+    "The regression test needs a REAL GL context (the teardown calls glDelete*). The repo already has that pattern headlessly: checkPartialInitTeardown creates a hidden GLFW window, makes the context current and loads GLAD - the same boilerplate is reused, so no new test infrastructure is introduced."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\\\\\\\Release\\\\\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0",
+    "NEW HEADLESS GL CASE: with a real GL context, r.init() must succeed and the renderer must own GL objects (ownedGlNameCount() > 0); after r.shutdown() EVERY owned name must be reset (ownedGlNameCount() == 0)",
+    "MUTATION PROOF: remove the two resets (aabbVAO = 0; aabbVBO = 0;) from the reset block -> the new case must FAIL (2 owned names still set); restore by the reverse edit with SHA-256 equality",
+    "renderer.h CRLF/bare-LF counts unchanged after every edit",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Reverse the two edits in src/renderer.h (the two assignments in the reset block and the accessor) and remove the new test case; no git checkout/restore is needed before the commit exists.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/renderer.h",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.9.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/engine_audit_2026-12-11.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (216 s for the first build; 2 more rebuilds for the mutation and the restore)",
+      "cd build && .\\\\\\\\Release\\\\\\\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (34.41 s, after the renderer.h-dependent test targets were rebuilt)",
+      "cmake --build build --config Release --target PureEditor0 core_link_probe resources_test -- /m:1 -> BUILD_EXIT=0 - all three include renderer.h (PureEditor0 via tools/editor0/main.cpp, core_link_probe via pe_core.cpp, resources_test directly), so their binaries were stale until this rebuild",
+      "MSBuild build\\\\\\\\PureEngine.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=x64 /m:1 -> EXIT=0 (OBJECT-ONLY: main.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\\\\\Platformer.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: platformer.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\\\\\Pong.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: pong.cpp compiles, NO link step runs)",
+      "sha256 build\\\\\\\\Release\\\\\\\\PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED - the mission never relinks it)",
+      "sha256 src/renderer.h and tests/hostile_data_test.cpp after the mutation restore -> 8D5110339649A60C30B56E58EF57261038A271D99690CE9D2D9F0E491FCA7048 and 79F0580BCD9019DF18E3175F2DB998A74AB1C85510B037A9BA77B4463593041D (both MATCH their pre-mutation baselines)",
+      "line-ending check on src/renderer.h after every edit -> CRLF 1399, bare LF 0 (the CRLF invariant of the FILE_MAP entry holds)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "F-7 CONFIRMED by source reading and by the new test: src/renderer.h:1308-1335 (pre-fix) - destroyAll() deleted textVAO/textVBO, aabbVAO/aabbVBO, worldVAO/worldVBO, both programs, the font atlas, the entity textures and the checker, and the reset block (:1324-1334) then zeroed textVAO, textVBO, worldVAO, worldVBO, shaderProgram, litProgram, litTransformLocation, litColorLocation, fontTexture, cleared entityTextures and zeroed checkerTexture. aabbVAO and aabbVBO were NOT in that block, so both members kept the ids of the objects that had just been deleted (glDeleteVertexArrays/glDeleteBuffers take a const GLuint* and never write the name back). The documented contract at :1256-1257 ('destroyAll deletes every owned GL object and resets all names to 0') was therefore false for those two names.",
+      "F-7 FIX: the reset block now covers EVERY owned name - two assignments (aabbVAO = 0; aabbVBO = 0;) in the same order as the delete calls. That is the whole source fix: no signature change, no consumer migration, no CMake change.",
+      "THE ACCESSOR EXISTS SO THE CONTRACT IS OBSERVABLE: one thin public accessor, ownedGlNameCount(), reports how many owned GL names are still set (0 = the renderer owns no GL object any more). It reads only the member names, makes no GL call and changes no state - the same 'thin, additive' pattern as the existing console-proof accessors (textureCount, snapshotMeshRegistry, sceneMeshIdRange). Without it the contract could only be observed by guessing which GL id the driver would recycle, which is not deterministic.",
+      "NEW REGRESSION CASE (headless, but with a REAL GL context - the teardown calls glDelete*, so the check reuses the repo's hidden-window boilerplate, the same pattern as checkPartialInitTeardown): r.init() must succeed, the initialized renderer must own GL objects (the count must be > 0, or the check would pass VACUOUSLY), and after r.shutdown() EVERY owned name must be reset (the count must be 0).",
+      "MUTATION PROOF: the two resets were removed from the reset block and the new case failed with exactly the intended message - 'teardown: after shutdown EVERY owned GL name must be reset to 0 (2 still set)' - HDT_EXIT=1. The count of 2 is the two AABB names, exactly as diagnosed. The reverse edit restored src/renderer.h to the exact pre-mutation bytes (SHA-256 8D5110339649A60C30B56E58EF57261038A271D99690CE9D2D9F0E491FCA7048), and the test file was never touched by the mutation.",
+      "BUILD + RUN: the narrow hostile_data_test target builds clean (BUILD_EXIT=0, 216 s) and the suite PASSES ('hostile_data_test: PASS', exit 0). The three other gate targets that include renderer.h (PureEditor0, core_link_probe, resources_test) were rebuilt so the 12/12 gate runs against the NEW header, not a stale binary. The full standing gate is 12/12 (CTEST_EXIT=0, 34.41 s).",
+      "CONSUMER COMPILES: every consumer of renderer.h compiles with the change. PureEngine (main.cpp), Platformer (platformer.cpp) and Pong (pong.cpp) were each verified by an OBJECT-ONLY compile (MSBuild /t:ClCompile, no link step) with exit 0. build/Release/PureEngine.exe is byte-identical (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D) - the mission never relinks it, so the shipped executable still carries the PRE-FIX code until the owner next links it.",
+      "SCOPE DISCIPLINE: the change touches the teardown only. The init() failure paths, the draw pipeline, the overlay, the texture registry and the mesh registry are untouched."
+    ],
+    "failures": [
+      "No build failure and no test failure occurred in this step: the first build was clean (BUILD_EXIT=0), the suite passed, the mutation was caught as designed and the restore was byte-identical.",
+      "The new check SKIPS (returns true) when no GL context can be created ('teardown test skipped: no GL context'). That is the repo's established pattern for the GL checks (checkPartialInitTeardown, checkFontDrawLayout, checkDigitUvAtlas all skip the same way), and it is the reason the mutation result matters: the mutation was caught, so on this host the check DID run and did not skip.",
+      "The fix changes the observable post-teardown state of two members (they become 0 instead of keeping a deleted name). Nothing in the shipped path reads them after a teardown - shutdown() is the last renderer call before the window is destroyed - so no shipped behaviour changes. It IS an observable difference in the boundary state, and it is recorded rather than presented as a no-op."
+    ],
+    "git_checkpoint": "4410049e48c4eccd5b3975754271ecd322473ad2 (base; this fix is committed on top of it - the commit hash is recorded in CURRENT_STATE.md)",
+    "remaining_risks": [
+      "The shipped build/Release/PureEngine.exe still contains the PRE-FIX code (the mission never relinks it). The source fix is verified; the executable needs the owner's next link to pick it up. The stale AABB names are therefore still what the CURRENT shipped binary holds after its teardown until then.",
+      "The defect was LATENT in the shipped path: main.cpp returns immediately after an init failure and calls shutdown() exactly once after the loop, so no second teardown happens today. The fix closes a contract hole in a boundary documented as safe at ANY point of a partial init - it is a contract repair, not a shipped-behaviour repair.",
+      "ownedGlNameCount() is a new public method on Renderer. It is additive and side-effect free, but it does widen the class's public surface; it exists because the teardown contract is otherwise not observable without guessing GL id reuse.",
+      "The new check needs a real GL context, so it skips (like the other GL checks in this file) on a host with no working GL. On this host the mutation proved it runs.",
+      "With F-7 closed, ALL eight audit findings (F-1..F-8) are fixed and verified; no audit finding remains open."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

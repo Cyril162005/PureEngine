@@ -1261,6 +1261,33 @@ public:
     //             the checker) with no crash and no texture-0 bind; the
     //             caller may assume no state corruption from an unload.
     int textureCount() const { return static_cast<int>(entityTextures.size()); }
+
+    // --- Teardown-proof accessor (thin, additive) ---
+    // The TEARDOWN contract above says destroyAll "deletes every owned GL
+    // object and resets all names to 0". This accessor makes that
+    // contract OBSERVABLE without GL-framebuffer work: it reports how
+    // many owned GL names are still set. 0 means the renderer owns no GL
+    // object any more - the state a caller must be able to observe after
+    // shutdown() and after every init() failure path (they all run
+    // destroyAll). It reads only the member names; it makes no GL call
+    // and changes no state.
+    int ownedGlNameCount() const {
+        int count = 0;
+        if (shaderProgram != 0) ++count;
+        if (litProgram != 0) ++count;
+        if (worldVAO != 0) ++count;
+        if (worldVBO != 0) ++count;
+        if (textVAO != 0) ++count;
+        if (textVBO != 0) ++count;
+        if (aabbVAO != 0) ++count;
+        if (aabbVBO != 0) ++count;
+        if (fontTexture != 0) ++count;
+        if (checkerTexture != 0) ++count;
+        for (GLuint id : entityTextures) {
+            if (id != 0) ++count;
+        }
+        return count;
+    }
     int registerNonCoreTexture(const std::string& baseFilename) {
         return registerTexture(baseFilename);
     }
@@ -1323,6 +1350,15 @@ private:
         glDeleteTextures(1, &checkerTexture);
         textVAO = 0;
         textVBO = 0;
+        // PE-AUTO-003.9 (F-7): the reset block must cover EVERY owned
+        // name. The delete calls above free the AABB VAO/VBO, but their
+        // names were left set - the renderer kept claiming to own two
+        // objects it had already deleted. The documented contract
+        // (:1256-1257) says destroyAll "resets all names to 0", and a
+        // SECOND teardown would delete the stale name - which, after GL
+        // recycled it, can be a LIVE unrelated object.
+        aabbVAO = 0;
+        aabbVBO = 0;
         worldVAO = 0;
         worldVBO = 0;
         shaderProgram = 0;
