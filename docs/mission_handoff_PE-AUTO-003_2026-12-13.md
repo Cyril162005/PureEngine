@@ -1,0 +1,113 @@
+# PE-AUTO-003 — final handoff (2026-12-13)
+
+Mission: seven-day autonomous PureEngine engineering mission (owner message
+PE-AUTO-003, 2026-12-11). Mission start 2026-12-11T12:27:11Z; deadline
+2026-12-18T12:27Z. This handoff closes the authorized queue: Phase 0
+preflight, Phase 1 (resume the inherited PE-AUTO-002 pack-v2 slice), and the
+Phase 2 broad engineering loop (the C1 audit with all eight findings fixed,
+plus queue item B1). Every claim below is backed by a command output recorded
+in `CHANGE_RECORDS/PE-AUTO-003.json` and `CHANGE_RECORDS/PE-AUTO-003.1..10.json`.
+
+## 1. Commit trail (local only — push remains owner-held)
+
+HEAD at handoff: `450eadb925fd5e8c72e2170bf7b4fe6476c77930`, ahead 15 of
+origin/main (`13238239b9855f8f2d78b44dda302d0fc349ce25`), 0 behind. No push,
+no force, no history rewrite, no `--no-verify` was used anywhere in the
+mission.
+
+| Record | Commit | What |
+|---|---|---|
+| PE-AUTO-003.1 | `2e480ef` | The inherited pack-format v2 slice repaired and verified: 5 test-harness defects + 1 library fix (`loadPackEntryV2` clears `out`), battery 10 → 17 cases, 9 mutations each caught and restored by SHA-256 |
+| PE-AUTO-003.2 | `870785a` | The ctest gate was not reproducible from a clean build dir (the `build/assets` fixture-directory accident); one line per target; 12/12 with build/assets absent AND present |
+| PE-AUTO-003.3 | `d367984` | F-1 flag-vector contract fixed at both ends (`pe::resizeFlagsToCount` + `Renderer::collisionFlagAt`); 3 mutations, one reproduced an ACCESS VIOLATION (0xC0000005) |
+| PE-AUTO-003.4 | `cc0a697` | F-2 `EventBus::once()` now unsubscribes BEFORE the handler; mutation caught (entered 3x instead of 1) |
+| PE-AUTO-003.5 | `53dc7cb` | F-6 ground-friction decay clamped to [0,1] (was reversing velocity) + F-3 sandbox-vs-static hole closed; 2 mutations caught |
+| PE-AUTO-003.6 | `90d110f` | F-8 `broadphaseGrid` UB shift removed (unsigned key); source pin + runtime contract, evidence class stated plainly (UB is invisible in MSVC codegen) |
+| PE-AUTO-003.7 | `4eeb809` | F-5 `commitMeshAttach` half-commit fixed (entity-index validation is a precondition); mutation reproduced the half-commit (range/table/registry changed although the commit returned false) |
+| PE-AUTO-003.8 | `4410049` | F-4 debug AABB overlay now agrees with the 2D pass (`Renderer::aabbOverlayBox`); 2 mutations caught |
+| PE-AUTO-003.9 | `deb5ae6` | F-7 `destroyAll()` resets every owned GL name (the AABB pair included); `ownedGlNameCount()` makes the contract observable; real-GL-context test; mutation caught (2 still set) |
+| PE-AUTO-003.10 | `450eadb` | B1: the resource audit's F1 — `loadBinaryBlobCached` reason overload beside the original signature; failing-before proof is a compile error (C2660), runtime mutation caught |
+
+## 2. Standing gate at handoff
+
+- `ctest --test-dir build -C Release --output-on-failure` → **12/12 passed,
+  CTEST_EXIT=0** (last full run after the PE-AUTO-003.10 rebuilds).
+- `build/Release/PureEngine.exe` SHA-256
+  `CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D` —
+  **byte-identical, never relinked**. The shipped executable still contains
+  the PRE-FIX code of all ten fixes; the source fixes land at the owner's
+  next link. Every engine change was verified by an OBJECT-ONLY compile of
+  the affected consumers (`MSBuild /t:ClCompile`, no link) and by rebuilding
+  the affected test targets, so the gate ran against the NEW headers.
+- Governance gate CONTROL at handoff: write to the unmapped path
+  `scratch/control_handoff.txt` → **DENY** ("NO FILE_MAP mapping",
+  gate.log 2026-12-13T01:47:09.484Z), **no residue** (the file does not
+  exist).
+- Protected baselines at handoff (SHA-256 prefixes, computed fresh):
+  `Testing/HarnessA.txt` 55F63F8A…, `Testing/HarnessB.txt` A89E23D3…,
+  `agent_evidence/row7_before.txt` + `row7_after.txt` 63513F66… (x2),
+  `agent_evidence/scene_dump_row6_reset.txt` F77FAF04…,
+  `assets/hostile_default.txt` A5D67F58… (the standing protected
+  modification), PureEngine.exe CC187A69… — **all match**.
+
+## 3. Audit ledgers left behind
+
+- `docs/engine_audit_2026-12-11.md` — **F-1…F-8 all closed (VERIFIED)**, each
+  with file:line, the triggering scenario, the fix and the mutation evidence.
+- `docs/resource_audit.md` — F1 (cached-path reason) **closed** under
+  PE-AUTO-003.10; every loader in the boundary now has a reason overload.
+  F2 (the cache key is the raw name, not the resolved file) stays an open
+  **NOTE by design** — it needs a v2 pack/cache key-normalization decision,
+  which is a design input, not a defect. F3 was fixed historically
+  (PE-AUTO-001); F4 (v1 pass-through) was Phase 2 STEP A/B's target and is
+  superseded by the v2 loader; F5 needed no change.
+- C3 (owner item, not agent-owned): `governance/logs/gate.log` roughly
+  doubles per mission and `preflight_debug.log` tripled; both stayed over the
+  Step-287 2x-per-step growth cap and were therefore **not committed** (they
+  remain in the working tree as evidence). An archive/rotation rule for
+  `governance/logs/` is the clean fix.
+
+## 4. What is NOT proven / NOT verified (unchanged, stated plainly)
+
+- `ResourceFail::ReadError` — **NOT PROVEN**: no portable trigger exists for
+  a real read failure on this host (the branch is code-read and the enum
+  value is stable, but no test can fire it).
+- The empty-target deny — **IMPLEMENTED-NOT-VERIFIED**: the in-process gate
+  denies empty target lists by code, but no tool shape reaches it live.
+- The pre-commit hook — **NOT TESTED**: the installed Git
+  (2.55.0.windows.5) lacks `usr/bin/bash.exe`, so hooks cannot spawn; do not
+  reinstall Git. The script stays in-repo with installation instructions.
+- The gate covers the OpenCode edit/write tools only; **shell writes bypass
+  it**. Two shell-write exceptions are disclosed on the record (creation of
+  `CHANGE_RECORDS/PE-AUTO-003.json`; the repair of the self-locked
+  `CHANGE_RECORDS/PE-AUTO-002.json`).
+- Blueprint **P-COMMIT** pin — NOT PROVEN stub, untouched, owner-held (the
+  new `checkMeshCommitNoHalfCommit` is an additional, separately named pin
+  and makes no claim about P-COMMIT).
+- **TEST-362 smoke — NOT ACCEPTED**: the 8 smoke rows were never run, no row
+  is marked PASS, rows 2/5 NOT WAIVABLE, push HOLD. M1–M13 recorded; M14
+  EXCLUDED/NOT PROVEN.
+- The mission never relinked `PureEngine.exe` — the shipped binary still
+  carries the pre-fix code (see §2).
+
+## 5. Owner-reserved decisions (recorded, not taken)
+
+TEST-362 smoke execution; Audio byte-routing; CMake/deps/toolchain changes;
+protected-file edits; remote/push operations; irreversible architecture
+replacement; reopening closed rulings; the C3 governance-log rotation rule.
+
+## 6. Suggested future work (NOT authorized — recorded only)
+
+- Migrate a consumer to the new cached-path reason overload (the console
+  `blob` command at `src/main.cpp:1409` still prints a bare failure).
+- The F2 cache-key normalization for a future v2 pack/cache design.
+- An owner decision on C3 (governance-log rotation).
+
+## 7. Handoff verification (this session, 2026-12-13)
+
+- Protected baselines + PureEngine.exe: all match (§2).
+- Gate CONTROL: DENY + log + no residue (§2).
+- `git status`: clean except ` M assets/hostile_default.txt` (protected,
+  standing), the two over-cap governance logs (uncommitted by design), the
+  protected `Testing/` tree, and this handoff's bookkeeping.
+- The full ctest gate: 12/12 (§2).

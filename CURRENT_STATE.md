@@ -187,12 +187,22 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - **AUDIT LEDGER CLOSED: all eight findings (F-1…F-8) are fixed and
     verified.** F-1 (PE-AUTO-003.3), F-2 (.4), F-6 + F-3 (.5), F-8 (.6),
     F-5 (.7), F-4 (.8), F-7 (.9). No audit finding remains open.
-  - C2 (P4) per-target CWD-independence audit — DONE (folded into A2/A2b)
+  - C2 (P4) per-target CWD-independence audit - DONE (folded into A2/A2b)
   - C3 (P4) owner item: governance/logs/gate.log roughly doubles per mission
     (112933 -> 226442 bytes this run) and preflight_debug.log tripled; both
     stayed over the Step-287 2x growth cap and were therefore NOT committed
     (they remain in the working tree as evidence). An archive/rotation rule
-    for governance/logs/ is the clean fix — owner-visible, not agent-owned.
+    for governance/logs/ is the clean fix - owner-visible, not agent-owned.
+  - **D (final, DONE) the handoff**: the authorized queue is EXHAUSTED
+    (A1, A2/A2b, B1, C1.1-C1.7, C2; C3 is owner-owned). The handoff report
+    is `docs/mission_handoff_PE-AUTO-003_2026-12-13.md`: the ten-record
+    commit trail, the standing gate (ctest 12/12, PureEngine.exe
+    byte-identical CC187A69, never relinked), the fresh protected-baseline
+    match, the gate CONTROL DENY at 2026-12-13T01:47:09Z with no residue,
+    the audit-ledger state, and the NOT PROVEN / owner-reserved lists.
+    Deadline 2026-12-18T12:27Z; the mission record stays IN_PROGRESS so the
+    owner can append queue items; the report is updated, not duplicated,
+    if work continues.
 
 ## PE-AUTO-002 mission clock (closed)
 
@@ -214,18 +224,19 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-12, PE-AUTO-003.9 commit)
+## Git state (last updated 2026-12-13, PE-AUTO-003.10 commit)
 
-- **HEAD**: `deb5ae64e812011d3aa75becbc97d9658b479fd5` (PE-AUTO-003.9:
-  `Renderer::destroyAll()` now resets the AABB GL names — local commit,
+- **HEAD**: `450eadb925fd5e8c72e2170bf7b4fe6476c77930` (PE-AUTO-003.10:
+  the cached blob path now carries the failure reason — local commit,
   NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 14 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 15 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
-  PE-AUTO-003.8 `4410049`, PE-AUTO-003.9 `deb5ae6`, and the earlier local
-  commits — all unpushed; push remains owner-held)
+  PE-AUTO-003.8 `4410049`, PE-AUTO-003.9 `deb5ae6`, PE-AUTO-003.10
+  `450eadb`, and the earlier local commits — all unpushed; push remains
+  owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left
