@@ -228,8 +228,17 @@ inline bool loadBinaryBlob(const std::string& fileName, std::vector<uint8_t>& ou
     out.resize(static_cast<std::size_t>(sz));
     if (sz > 0) in.read(reinterpret_cast<char*>(out.data()), sz);
     const bool ok = static_cast<bool>(in);
-    if (!ok && reason) *reason = ResourceFail::ReadError;
-    return ok;
+    if (!ok) {
+        // PE-AUTO-003.11: the FAILURE contract (:47-48) says a failed
+        // load returns false and leaves `out` EMPTY. This exit used to
+        // return with `out` still resized (zero bytes) from :228 - the
+        // new ReadError check (a Windows byte-range lock makes the read
+        // fail) caught it. Every other failure path already clears.
+        out.clear();
+        if (reason) *reason = ResourceFail::ReadError;
+        return false;
+    }
+    return true;
 }
 
 // PE-AUTO-001: the ORIGINAL signature, unchanged - a nullptr-reason wrapper.

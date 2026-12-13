@@ -203,6 +203,16 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     Deadline 2026-12-18T12:27Z; the mission record stays IN_PROGRESS so the
     owner can append queue items; the report is updated, not duplicated,
     if work continues.
+  - **Q2 (owner continuation, 2026-12-13, DONE)** ReadError PROVEN
+    REACHABLE: a Windows byte-range lock on a disposable fixture makes the
+    loader's read fail while open and size-query succeed -
+    `ResourceFail::ReadError` asserted by name (PE-AUTO-003.11). The check
+    also exposed the failed-read exit returning `out` resized instead of
+    empty (a FAILURE-contract violation, header :47-48) - fixed with one
+    line; both mutations caught (reason flip; out.clear() removal), both
+    restores SHA-verified. ctest 12/12. The SKIP LEDGER is updated.
+    New protocol lesson: a backup restore must bump the file timestamp or
+    the incremental build silently keeps the mutated code.
 
 ## PE-AUTO-002 mission clock (closed)
 
@@ -224,19 +234,18 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-13, PE-AUTO-003.10 commit)
+## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `450eadb925fd5e8c72e2170bf7b4fe6476c77930` (PE-AUTO-003.10:
-  the cached blob path now carries the failure reason — local commit,
-  NOT pushed)
+- **HEAD**: `9799bf2658d782e1ec6e9972636076ab35b57c89` (PE-AUTO-003:
+  the final handoff — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 15 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 16 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
   PE-AUTO-003.8 `4410049`, PE-AUTO-003.9 `deb5ae6`, PE-AUTO-003.10
-  `450eadb`, and the earlier local commits — all unpushed; push remains
-  owner-held)
+  `450eadb`, the handoff `9799bf2`, and the earlier local commits — all
+  unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

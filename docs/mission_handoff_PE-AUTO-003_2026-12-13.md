@@ -111,3 +111,37 @@ replacement; reopening closed rulings; the C3 governance-log rotation rule.
   standing), the two over-cap governance logs (uncommitted by design), the
   protected `Testing/` tree, and this handoff's bookkeeping.
 - The full ctest gate: 12/12 (§2).
+
+## 8. Continuation log (owner queue extension, 2026-12-13)
+
+The owner authorized Q1-Q5 on 2026-12-13; the mission record stays
+IN_PROGRESS to the 2026-12-18T12:27Z deadline. Entries are appended as they
+land; this section never duplicates §1-§7.
+
+- **Q2 (ReadError pin) — DONE, PROVEN REACHABLE** (PE-AUTO-003.11): a
+  Windows byte-range lock (`LockFile` held by a second handle on a
+  disposable fixture) makes the loader's read fail while the open and the
+  size query still succeed → `ResourceFail::ReadError` asserted **by
+  name**. The check **exposed a second defect**: the failed-read exit
+  returned `out` resized instead of empty, violating the header's FAILURE
+  contract (:47-48) — fixed with one line in the same slice. Two mutations
+  (reason flip; `out.clear()` removal) were each caught and each restore
+  verified by SHA-256. The `git-submodule` failure found during Q1's
+  configure also explains WHY the hook could never run: this partial Git
+  install has **no `usr\bin` at all** (no `usr\bin\sh.exe`), so git cannot
+  spawn ANY shell-script command — Q3 evidence.
+- **New protocol lesson**: restoring a mutated file from a backup copy with
+  `Copy-Item` preserves the backup's older timestamp, so the incremental
+  build silently skips recompiling and a stale binary keeps the mutated
+  behaviour (the first post-M-2 run failed with the M-2 message despite a
+  matching SHA). Restores must bump the timestamp before rebuilding.
+- **Q1 environment finding (blocks the clean configure)**: this host's Git
+  cannot execute shell-script git commands — `git submodule status` fails
+  with exit 128 ("'submodule' appears to be a git command, but we were not
+  able to execute it") even from a user shell; `C:\Program Files\Git\usr\bin`
+  is missing entirely while `bin\sh.exe` exists. FetchContent's clone step
+  (which runs `git submodule update`) therefore cannot complete, and a clean
+  download for `build_verify/` is impossible on this host. Q1 proceeds with
+  the byte-identical dependency sources reused from `build/_deps` and
+  `FETCHCONTENT_FULLY_DISCONNECTED=ON` (a cache variable; no CMakeLists.txt
+  change) — disclosed here and in the Q1 record.

@@ -30,6 +30,16 @@
  * (same pattern as checkKeysForAllActions) plus the two committed assets
  * the blob tests read (beep.wav, prefabs/enemy.txt).
  */
+// PE-AUTO-003.11: the ReadError check drives the Windows byte-range lock
+// API directly, so windows.h comes FIRST (WIN32_LEAN_AND_MEAN + NOMINMAX
+// keep it from clashing with the glad/GL and std headers below).
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #include "../src/resources.h"
 #include "../src/renderer.h"
 #include <cstdint>
@@ -414,6 +424,76 @@ static bool checkCachedFailReasons() {
         ok = false;
     }
     pe::clearBinaryCache();
+    return ok;
+}
+
+// --- PE-AUTO-003.11 (Q2): the ReadError branch, PROVEN reachable. ---
+// The read-failure branch (src/resources.h:217-232) has two ReadError
+// exits: a failed size query (tellg < 0) and a FAILED READ. The read
+// failure is reachable with a disposable fixture: a Windows byte-range
+// lock (LockFile) held by a second handle in THIS process makes the
+// loader's ifstream read fail with ERROR_LOCK_VIOLATION, while the open
+// and the size query still succeed. That is a real read failure - not
+// FileNotFound, not BadFormat - the trigger the audit's SKIP LEDGER
+// called unreachable. The lock is released before the check returns and
+// a follow-up load proves the fixture is still readable (so the lock was
+// the sole cause).
+static bool checkReadErrorReachable() {
+    bool ok = true;
+    // 4 KiB so the read is one call across the locked range.
+    const std::string content(4096, 'A');
+    const std::string name = "res_test_readerror_lock.bin";
+    const std::string path = writeFixture(name, content);
+    if (path.empty()) return false;
+
+    // The second handle shares read/write so the loader's ifstream can
+    // still OPEN the file - the range lock blocks the DATA READ, not the
+    // open.
+    HANDLE h = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        std::cerr << "readerror: the lock handle must open the fixture\n";
+        removeFixture(name);
+        return false;
+    }
+    if (!LockFile(h, 0, 0, 4096, 0)) {
+        std::cerr << "readerror: LockFile must lock the fixture range\n";
+        CloseHandle(h);
+        removeFixture(name);
+        return false;
+    }
+
+    pe::ResourceFail r = pe::ResourceFail::FileNotFound;
+    std::vector<uint8_t> out;
+    out.push_back(7);   // prior content must be cleared even on failure
+    if (pe::loadBinaryBlob(name, out, &r)) {
+        std::cerr << "readerror: the locked read must fail\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::ReadError) {
+        std::cerr << "readerror: a failed read must report ReadError (got "
+                  << static_cast<int>(r) << ")\n";
+        ok = false;
+    }
+    if (!out.empty()) {
+        std::cerr << "readerror: a failed read must leave out empty\n";
+        ok = false;
+    }
+
+    UnlockFile(h, 0, 0, 4096, 0);
+    CloseHandle(h);
+
+    // Recovery: with the lock released the same fixture loads cleanly.
+    std::vector<uint8_t> again;
+    if (!pe::loadBinaryBlob(name, again, &r) || again.size() != 4096) {
+        std::cerr << "readerror: the unlocked fixture must load again\n";
+        ok = false;
+    } else if (r != pe::ResourceFail::None) {
+        std::cerr << "readerror: the recovered load must report None\n";
+        ok = false;
+    }
+    removeFixture(name);
     return ok;
 }
 
@@ -916,6 +996,7 @@ int main() {
     const bool textureFailureOk = checkTextureFailureHeadless();
     const bool failReasonsOk = checkResourceFailReasons();
     const bool cachedReasonsOk = checkCachedFailReasons();
+    const bool readErrorOk = checkReadErrorReachable();
     const bool packV1GoldenOk = checkPackV1Golden();
     const bool packV2Ok = checkPackV2();
     const bool cacheOk = checkCache();
@@ -924,7 +1005,8 @@ int main() {
     pe::clearBinaryCache();
 
     if (!blobFailureOk || !blobSuccessOk || !probePriorityOk ||
-        !textureFailureOk || !failReasonsOk || !cachedReasonsOk || !packV1GoldenOk || !packV2Ok ||
+        !textureFailureOk || !failReasonsOk || !cachedReasonsOk || !readErrorOk ||
+        !packV1GoldenOk || !packV2Ok ||
         !cacheOk || !packOk || !textureLifetimeOk) {
         std::cerr << "resources_test: FAILED\n";
         return 1;

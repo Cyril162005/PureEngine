@@ -92,10 +92,19 @@ no GL calls), fail reasons (FileNotFound/BadFormat/None + original
 signatures), cache (empty start, hit, failure-not-cached, independence,
 snapshot, pack bypass, clear), pack (v1 hit, fallback, both-miss), texture
 lifetime. hostile_data_test checkResourceSystem: the Step-325 pins.
-NOT COVERED (SKIP LEDGER): ReadError real-cause (no portable trigger);
-GL success paths (smoke-gated); pre-commit hook (Git lacks bash.exe);
-empty-target-list live probe (no tool shape reaches it — code-level deny
-exists).
+NOT COVERED (SKIP LEDGER): GL success paths (smoke-gated); pre-commit hook
+(Git lacks bash.exe); empty-target-list live probe (no tool shape reaches
+it - code-level deny exists).
+
+UPGRADED 2026-12-13 (PE-AUTO-003.11): ReadError real-cause is now PROVEN -
+a Windows byte-range lock (LockFile held by a second handle) makes the
+loader's read fail while the open and the size query still succeed, which
+is a real read failure (neither FileNotFound nor BadFormat). The check
+also EXPOSED a contract defect on the same branch: the failed-read exit
+returned with `out` still resized instead of empty, violating the header's
+own FAILURE contract (:47-48); fixed in the same slice (one line), and the
+out-empty assert is mutation-proven (M-2). Recovery is pinned too: with
+the lock released the same fixture loads cleanly (None).
 
 ## 6. Verdict
 
