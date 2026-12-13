@@ -11,7 +11,7 @@ from source; line numbers are from this revision.
 | `loadRgbTexture(const char* candidates[3])` (+ reason overload :111) | resources.h :93-148 | renderer.h :202 (checker), :1229 (texture-by-index); tests |
 | `loadRgbaTexture(const char* candidates[3])` (+ reason overload :155) | resources.h :123-193 | renderer.h :248 (font atlas); tests |
 | `loadBinaryBlob(fileName, out)` (+ reason overload :197) | resources.h :197-235 | main.cpp :1401 (blob command via the CACHED variant); hostile_data_test :4909-4977; resources_test |
-| `loadBinaryBlobCached(fileName, out)` | resources.h :260-266 | main.cpp :1401; hostile_data_test :4912-4961; resources_test :317-368 |
+| `loadBinaryBlobCached(fileName, out)` (+ reason overload, PE-AUTO-003.10) | resources.h :260-266 (pre-fix) | main.cpp :1401; hostile_data_test :4912-4961; resources_test :317-368 |
 | `loadPackEntry(packFile, entryName, out)` (+ reason overload :239) | resources.h :239-253 | hostile_data_test :4916/:4967/:4972/:4977; resources_test :377/:407/:412/:417 |
 | `clearBinaryCache()` / `binaryCache()` | resources.h :268/:255 | main.cpp :1410 (blobclear); tests |
 | games/ (pong, platformer) | — | **ZERO consumers of this boundary** (grep: no matches) — they read their own data through tilemap/prefab paths |
@@ -32,8 +32,18 @@ from source; line numbers are from this revision.
 F1. **Reason propagation missing through the cache** — resources.h :260-266:
     `loadBinaryBlobCached` has no reason overload, so cached-path consumers
     cannot learn WHY a load failed. Impact: low (console command only today).
-    Fix: additive reason overload beside it. DISPOSITION: queue item
-    PE-AUTO-002.Q1 (additive, test-covered).
+    Fix: additive reason overload beside it. DISPOSITION: **FIXED and
+    VERIFIED under PE-AUTO-003.10** — `loadBinaryBlobCached(fileName, out,
+    ResourceFail* reason)` now sits beside the original two-argument
+    signature (which stays, as a nullptr-reason wrapper). The cache-miss
+    path propagates the underlying failure reason; a cache HIT reports
+    `None` (a hit is a success — the underlying loader is not consulted on
+    a hit). The pre-fix evidence is a **compile failure**, not a runtime
+    assertion — the overload did not exist, so the test was written first
+    and the build rejected it (`error C2660: 'pe::loadBinaryBlobCached':
+    function does not take 3 arguments`). The runtime mutation proof:
+    dropping the reason delegation made the new case fail with *"the
+    cached path must report FileNotFound (got 0)"*.
 
 F2. **Cache key is the raw name, not the resolved file** — resources.h
     :260-266 keys by `fileName`; two spellings that resolve to the same
@@ -72,7 +82,7 @@ F5. **Texture loaders have no reason-carrying wrapper at the renderer call
 | loadBinaryBlob | :160 all candidates fail to open → FileNotFound; :163 size query < 0 → ReadError; :167 read fails → ReadError | reason overload ✓ |
 | loadPackEntry | pack probe reason, then entry probe reason; both-miss → last probe's reason (pack ReadError preserved over entry FileNotFound) | reason overload ✓ |
 | loadRgbTexture / loadRgbaTexture | all-3-decodes-missed: no candidate OPENS → FileNotFound; a candidate opens but stbi rejects → BadFormat (ifstream re-probe) | reason overload ✓ |
-| loadBinaryBlobCached | delegates; failures never cached (retry possible) | NO reason overload (F1) |
+| loadBinaryBlobCached | delegates; failures never cached (retry possible) | reason overload ✓ (PE-AUTO-003.10: the miss path propagates the reason; a HIT reports None) |
 
 ## 5. Test coverage (verified)
 
@@ -92,4 +102,5 @@ exists).
 The boundary is sound for its current scope: documented ownership, correct
 bool behavior, failure paths GL-free, tests broad. The genuine gaps are the
 v1 pass-through pack (F4 — Phase 2's target), the cached-path reason gap
-(F1 — queue), and the cache-key normalization note (F2 — design input).
+(F1 — **closed under PE-AUTO-003.10**), and the cache-key normalization
+note (F2 — design input, deliberately open).

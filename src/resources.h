@@ -263,13 +263,26 @@ inline std::unordered_map<std::string, std::vector<uint8_t>>& binaryCache() {
     static std::unordered_map<std::string, std::vector<uint8_t>> cache;
     return cache;
 }
-inline bool loadBinaryBlobCached(const std::string& fileName, std::vector<uint8_t>& out) {
+// PE-AUTO-003.10 (the resource audit finding F1): the CACHED path carries
+// the failure reason too. The cache-miss path used to call the BOOL
+// loadBinaryBlob, so the reason the underlying loader computed
+// (FileNotFound / ReadError / BadFormat) was DISCARDED and a cached-path
+// consumer could never learn WHY a load failed. A cache HIT is a success
+// - the underlying loader is not consulted on a hit - so it reports None.
+// The failure contract is otherwise unchanged: a failed load is never
+// cached, so a retry stays possible.
+inline bool loadBinaryBlobCached(const std::string& fileName, std::vector<uint8_t>& out, ResourceFail* reason) {
+    if (reason) *reason = ResourceFail::None;
     auto& cache = binaryCache();
     auto it = cache.find(fileName);
     if (it != cache.end()) { out = it->second; return true; }
-    if (!loadBinaryBlob(fileName, out)) return false;
+    if (!loadBinaryBlob(fileName, out, reason)) return false;
     cache[fileName] = out;
     return true;
+}
+// PE-AUTO-001 pattern: the ORIGINAL signature, unchanged - a nullptr-reason wrapper.
+inline bool loadBinaryBlobCached(const std::string& fileName, std::vector<uint8_t>& out) {
+    return loadBinaryBlobCached(fileName, out, nullptr);
 }
 inline void clearBinaryCache() { binaryCache().clear(); }
 

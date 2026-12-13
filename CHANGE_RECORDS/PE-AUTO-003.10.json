@@ -1,0 +1,98 @@
+{
+  "id": "PE-AUTO-003.10",
+  "date_opened": "2026-12-12",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Close the resource audit finding F1 (the cached-path reason gap): give loadBinaryBlobCached a reason overload beside the existing one, so a consumer of the CACHED path can learn WHY a load failed (FileNotFound / ReadError / BadFormat) instead of only a bare false. Additive, exactly the pattern PE-AUTO-001 already used for the other loaders",
+  "authorization_ref": "owner message PE-AUTO-003, 2026-12-11: '5. BROAD ENGINEERING (after Phase 1 is verified or safely checkpointed) ... DEBUG by root cause: reproduce -> diagnose -> expected behaviour -> smallest fix -> regression test that fails before and passes after -> build affected targets -> focused + integration tests -> diff review -> record.' and '6. CONTINUOUS QUEUE ... P2 existing subsystem defects' and '7. RECORDS: Register a change record BEFORE modifying (PE-AUTO-003.x: system, subsystem, problem, evidence, justification, authorized files, interfaces preserved, dependencies, plan, tests, acceptance, rollback, result).'",
+  "target_files": [
+    "src/resources.h",
+    "tests/resources_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.10.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md",
+    "docs/resource_audit.md"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry src/resources.h (VERIFIED; the PROBE/FAILURE/CACHE/OWNERSHIP contract at :35-70 and the reason-overload invariant)",
+    "FILE_MAP.json entry tests/ (PARTIAL; the ctest 12/12 standing gate and the mutation protocol)",
+    "docs/resource_audit.md:32-36 (finding F1: reason propagation missing through the cache; disposition: additive, test-covered)",
+    "docs/resource_audit.md:68-75 (the failure-handling matrix - the loadBinaryBlobCached row reads NO reason overload (F1))",
+    "src/resources.h:262-274 (the cache and the cached loader)",
+    "src/resources.h:203-238 (loadBinaryBlob and its reason overload - the pattern this step copies)",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)"
+  ],
+  "existing_behaviour": "src/resources.h:266-273 - loadBinaryBlobCached(fileName, out) has NO reason overload. Its cache-MISS path calls the BOOL form of the underlying loader (if (!loadBinaryBlob(fileName, out)) return false;), so the reason the underlying loader computed (ResourceFail::FileNotFound / ReadError / BadFormat) is DISCARDED. A consumer of the cached path therefore learns only that the load failed, never why. The cache-HIT path has no failure at all, so there is no reason to report there either. This is the resource audit finding F1 (docs/resource_audit.md:32-36), whose disposition is an additive reason overload beside the existing one, and it is the last row of the failure-handling matrix that still reads NO reason overload (line 75).",
+  "intended_behaviour": "An additive overload beside the existing one: loadBinaryBlobCached(fileName, out, ResourceFail* reason). It sets the reason to None on entry, reports None on a cache HIT (a hit is a success - there is no failure reason), and on a cache MISS it delegates to the reason-carrying loadBinaryBlob so the underlying failure reason propagates unchanged. The existing two-argument signature stays and keeps its exact behaviour: it becomes the nullptr-reason wrapper, the same shape PE-AUTO-001 gave the other loaders (loadBinaryBlob, loadPackEntry, loadRgbTexture, loadRgbaTexture). No consumer is migrated, no signature is removed, no CMake change, no new dependency.",
+  "dependencies": [
+    "stdlib only (fstream, string, unordered_map, vector, cstdint) - no new dependency",
+    "stb_image.h (declared in the header, defined once in stb_impl.cpp) - untouched by this step"
+  ],
+  "compatibility_risks": [
+    "The EXISTING two-argument signature keeps its exact behaviour: same bytes, same cache key, same failure semantics (a failure is never cached, so a retry stays possible). It is re-implemented as a nullptr-reason wrapper, which is the same refactor PE-AUTO-001 applied to the other loaders and the same shape the existing tests already pin.",
+    "The CACHE-HIT path reports ResourceFail::None. That is a deliberate choice, not an oversight: a hit is a success, and the underlying loader is not consulted at all on a hit, so no failure reason exists. The new test pins it.",
+    "No consumer is migrated: main.cpp:1409 (the blob console command), hostile_data_test and resources_test keep calling the two-argument form.",
+    "The ResourceFail enumerator values are NOT touched (None=0, FileNotFound=1, ReadError=2, BadFormat=3, EntryMissing=4) - no new enumerator value is added, so the ABI of the enum is unchanged.",
+    "resources.h is included by renderer.h, so the new inline overload is visible in every TU that includes the renderer boundary; it is inline and additive, so there is no ODR or link risk."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target resources_test -- /m:1 -> exit 0",
+    "cd build && .\\\\\\\\Release\\\\\\\\resources_test.exe -> 'resources_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0",
+    "FAILING-BEFORE (the API gap): with the new test in place and the overload still absent, the build MUST fail with a no-matching-overload error - the gap is a missing API, so the pre-fix evidence is a compile failure, not a runtime assertion. That is recorded as such.",
+    "NEW HEADLESS CASE: a cached-path load of a MISSING file must fail AND report FileNotFound (the reason the underlying loader computed must survive the cache); a successful cached load must report None; a cache HIT must report None and return the cached bytes; the original two-argument signature must still behave exactly as before",
+    "MUTATION PROOF: make the cached loader delegate to the BOOL loadBinaryBlob again (dropping the reason) -> the new case must FAIL (the reason stays None instead of FileNotFound); restore by the reverse edit with SHA-256 equality",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Reverse the two edits (the new overload in src/resources.h and the new check in tests/resources_test.cpp); no git checkout/restore is needed before the commit exists.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/resources.h",
+      "tests/resources_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.10.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/resource_audit.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target resources_test -- /m:1 with the new test in place and the overload still ABSENT -> BUILD_EXIT=1 (the failing-before proof: error C2660 'pe::loadBinaryBlobCached: function does not take 3 arguments' at resources_test.cpp:360/:378/:394, see declaration at src/resources.h:266 - no binary was produced by that build)",
+      "cmake --build build --config Release --target resources_test -- /m:1 after the overload landed -> BUILD_EXIT=0 (40 s)",
+      "cd build && .\\\\\\\\Release\\\\\\\\resources_test.exe -> 'resources_test: PASS', RT_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (81.60 s, after the resources.h-dependent test targets were rebuilt)",
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (includes resources.h directly)",
+      "cmake --build build --config Release --target PureEditor0 core_link_probe -- /m:1 -> BUILD_EXIT=0 (both include resources.h through renderer.h / pe_core.cpp), so their binaries were stale until this rebuild",
+      "MSBuild build\\\\\\\\PureEngine.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=x64 /m:1 -> EXIT=0 (OBJECT-ONLY: main.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\\\\\Platformer.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: platformer.cpp compiles, NO link step runs)",
+      "MSBuild build\\\\\\\\Pong.vcxproj /t:ClCompile ... -> EXIT=0 (OBJECT-ONLY: pong.cpp compiles, NO link step runs)",
+      "sha256 build\\\\\\\\Release\\\\\\\\PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED - the mission never relinks it)",
+      "sha256 src/resources.h and tests/resources_test.cpp after the mutation restore -> 3D41F9F73DB57482AF8DFB5AA19EF8198F49602D5D169C0B531E4DB70269DD4E and B1B8408908BC86E612D12116AC5A61890FADD92BDBB30DAAA2D8FEC80FBC28D6 (the resources.h hash was derived INDEPENDENTLY - the mutated bytes with the one mutated line replaced by the original - so the restore is byte-exact, not merely self-consistent)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "F1 CONFIRMED by source reading: src/resources.h:266-273 (pre-fix) - loadBinaryBlobCached had no reason overload, and its cache-miss path called the BOOL loadBinaryBlob (if (!loadBinaryBlob(fileName, out)) return false;), so the reason the underlying loader computed (FileNotFound / ReadError / BadFormat) was DISCARDED. A cached-path consumer could learn only that the load failed, never why. This was the last row of the resource audit's failure-handling matrix that still read NO reason overload (docs/resource_audit.md:75).",
+      "F1 FIX: an additive overload beside the existing one - loadBinaryBlobCached(fileName, out, ResourceFail* reason). It sets the reason to None on entry, reports None on a cache HIT (a hit is a success and the underlying loader is not consulted on a hit), and on a cache MISS it delegates to the reason-carrying loadBinaryBlob so the underlying failure reason propagates unchanged. The existing two-argument signature stays and keeps its exact behaviour: it is now the nullptr-reason wrapper - the same shape PE-AUTO-001 gave the other four loaders. No consumer migrated, no signature removed, no CMake change, no new dependency, and the ResourceFail enumerator values are untouched (no new enumerator value).",
+      "THE FAILING-BEFORE EVIDENCE IS A COMPILE FAILURE, and the record says so plainly: this finding is a MISSING API, not a wrong behaviour, so the pre-fix state cannot be shown by a runtime assertion - the overload does not exist. The test was therefore written FIRST and built against the unfixed header: the build FAILED with error C2660 ('pe::loadBinaryBlobCached: function does not take 3 arguments', three call sites) and produced no binary. That is the pre-fix evidence.",
+      "NEW REGRESSION CASE (headless, no GL): a cached-path load of a MISSING file must fail AND report FileNotFound (the reason the underlying loader computed must survive the cache); a successful cached load must report None and be cached; a cache HIT must report None and return the same bytes; a failed load must not enter the cache; and the ORIGINAL two-argument signature must still load a real file and still fail on a missing one (no consumer migration).",
+      "MUTATION PROOF: the delegation was changed back to the BOOL loadBinaryBlob (the reason dropped) and the new case failed with exactly the intended message - 'cached reasons: the cached path must report FileNotFound (got 0)' - RT_EXIT=1. The restore was byte-exact: the expected SHA-256 was derived independently (the mutated bytes with the one mutated line replaced by the original) and the restored file matches it exactly (3D41F9F73DB57482AF8DFB5AA19EF8198F49602D5D169C0B531E4DB70269DD4E). The test file was never touched by the mutation.",
+      "BUILD + RUN: the narrow resources_test target builds clean (BUILD_EXIT=0, 40 s) and the suite PASSES ('resources_test: PASS', exit 0). The other gate targets that include resources.h (hostile_data_test directly; PureEditor0 and core_link_probe through renderer.h / pe_core.cpp) were rebuilt so the 12/12 gate runs against the NEW header, not a stale binary. The full standing gate is 12/12 (CTEST_EXIT=0, 81.60 s).",
+      "CONSUMER COMPILES: every consumer of resources.h compiles with the change. PureEngine (main.cpp), Platformer (platformer.cpp) and Pong (pong.cpp) were each verified by an OBJECT-ONLY compile (MSBuild /t:ClCompile, no link step) with exit 0. build/Release/PureEngine.exe is byte-identical (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D) - the mission never relinks it.",
+      "SCOPE DISCIPLINE: the change touches the cached loader only. The v1/v2 pack loaders, the texture loaders, the cache key (audit note F2), the cache lifetime and the clearBinaryCache contract are untouched."
+    ],
+    "failures": [
+      "The first build of this step FAILED BY DESIGN (BUILD_EXIT=1): the new test was written before the overload so the pre-fix state could be exercised, and the compiler rejected it with error C2660 at three call sites. No binary was produced by that build (the previous exe was untouched). The build succeeded as soon as the overload landed.",
+      "The cache-HIT path reports ResourceFail::None. That is a deliberate choice, not an oversight: a hit is a success and the underlying loader is not consulted on a hit, so no failure reason exists to report. It is pinned by the new test so the choice is visible rather than implied.",
+      "The two-argument overload is now implemented as a call into the three-argument one instead of carrying its own body. The observable behaviour is identical (same bytes, same cache key, same failure semantics - a failure is never cached), and the existing cache check plus the new case both pin it, but it IS an internal re-implementation of an existing function body and is recorded as such."
+    ],
+    "git_checkpoint": "deb5ae64e812011d3aa75becbc97d9658b479fd5 (base; this fix is committed on top of it - the commit hash is recorded in CURRENT_STATE.md)",
+    "remaining_risks": [
+      "The shipped build/Release/PureEngine.exe still contains the PRE-FIX code (the mission never relinks it). The source fix is verified; the executable needs the owner's next link to pick it up. The cached path in the CURRENT shipped binary still cannot report a failure reason.",
+      "No consumer uses the new reason overload yet - that is by design (additive, opt-in; consumer migration is an owner decision). The console blob command (main.cpp:1409) still prints a bare failure; migrating it would change the console output and is out of scope for this step.",
+      "The resource audit's F2 (the cache key is the raw name, not the resolved file) remains an OPEN NOTE, not a defect: the audit records it as 'fix none now - a v2 pack/cache design should normalize keys'. It is unchanged by this step.",
+      "The resource audit's SKIP LEDGER still holds: ReadError real-cause NOT PROVEN (no portable trigger), the GL success paths are smoke-gated, the pre-commit hook is NOT TESTED (Git lacks bash.exe) and the empty-target-list live probe is not reachable by any tool shape. None of these were touched by this step."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

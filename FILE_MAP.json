@@ -711,11 +711,12 @@
         "A failed load never enters the cache (:47-49)",
         "A failed load leaves `out` EMPTY (the v1 and v2 loaders share this contract)",
         "The v1 pack pass-through is unchanged: pack hit = the pack file's own bytes, entryName ignored; v2 is opt-in via loadPackEntryV2 and has no consumer yet",
-        "ResourceFail enumerator values are stable: None=0, FileNotFound=1, ReadError=2, BadFormat=3; EntryMissing=4 was appended"
+        "ResourceFail enumerator values are stable: None=0, FileNotFound=1, ReadError=2, BadFormat=3; EntryMissing=4 was appended",
+        "Every loader has a reason overload beside its original signature, including the CACHED path (loadBinaryBlobCached, PE-AUTO-003.10): the cache-miss path propagates the underlying failure reason, and a cache HIT reports None (a hit is a success)"
       ],
       "associated_tests": ["resources_test", "hostile_data_test (checkResourceSystem)"],
       "change_risk": "medium",
-      "last_verified_revision": "5870342409c174aa8a0d23098f0dfad40911c92f",
+      "last_verified_revision": "deb5ae64e812011d3aa75becbc97d9658b479fd5",
       "knowledge_status": "VERIFIED"
     },
     {

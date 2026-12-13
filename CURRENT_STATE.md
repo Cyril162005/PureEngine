@@ -19,9 +19,10 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   Phase 2 (broad engineering loop) ACTIVE — PE-AUTO-003.2 (870785a),
   PE-AUTO-003.3 (d367984), PE-AUTO-003.4 (cc0a697), PE-AUTO-003.5
   (53dc7cb), PE-AUTO-003.6 (90d110f), PE-AUTO-003.7 (4eeb809),
-  PE-AUTO-003.8 (4410049) and PE-AUTO-003.9 VERIFIED; the audit ledger is
-  in docs/engine_audit_2026-12-11.md — all eight audit findings (F-1…F-8)
-  are now closed.**
+  PE-AUTO-003.8 (4410049), PE-AUTO-003.9 (deb5ae6) and PE-AUTO-003.10
+  VERIFIED; the audit ledger is in docs/engine_audit_2026-12-11.md — all
+  eight audit findings (F-1…F-8) are now closed, and the resource audit's
+  cached-path reason gap (F1) is closed too (B1).**
 - **Day-boundary re-verification (2026-12-12T00:02Z)**: the protected
   baselines still match — Testing/HarnessA.txt 55F63F8A,
   Testing/HarnessB.txt A89E23D3, agent_evidence/row7_before.txt +
@@ -73,7 +74,25 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     targets do no file I/O at all; LevelPipelineConsumer and PureEditor0 have
     WORKING_DIRECTORY=build/Release and their POST_BUILD creates their
     assets/ directory → unaffected.
-  - B1 (P2) audit-ledger next defect: the cached-path reason overload (F1)
+  - B1 (P2, DONE) the cached-path reason overload (resource audit F1):
+    `loadBinaryBlobCached` had NO reason overload, and its cache-miss path
+    called the BOOL `loadBinaryBlob`, so the reason the underlying loader
+    computed (FileNotFound / ReadError / BadFormat) was discarded — a
+    cached-path consumer could never learn WHY a load failed.
+    **Fixed under PE-AUTO-003.10 (VERIFIED)**: an additive
+    `loadBinaryBlobCached(fileName, out, ResourceFail* reason)` sits beside
+    the original two-argument signature (which stays, as a nullptr-reason
+    wrapper — the PE-AUTO-001 pattern). The miss path propagates the reason;
+    a cache HIT reports `None` (a hit is a success). The pre-fix evidence
+    is a **compile failure**, not a runtime assertion — the overload did
+    not exist, so the test was written first and the build rejected it
+    (`error C2660: 'pe::loadBinaryBlobCached': function does not take 3
+    arguments`); the runtime mutation (dropping the reason delegation)
+    failed the new case with *the cached path must report FileNotFound
+    (got 0)*, and the restore was byte-exact against an independently
+    derived SHA. The full gate is 12/12 with the resources.h-dependent
+    targets rebuilt. The audit's F2 (the cache key is the raw name) stays
+    an open NOTE by design.
   - **C1 (P3, DONE)** the broad engineering audit of the other systems
     (Core/Entity/Scene/Simulation/Render/Track B) is COMPLETE: 8 candidate
     defects, each with a concrete triggering scenario, are recorded in
@@ -195,18 +214,18 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-12, PE-AUTO-003.8 commit)
+## Git state (last updated 2026-12-12, PE-AUTO-003.9 commit)
 
-- **HEAD**: `4410049e48c4eccd5b3975754271ecd322473ad2` (PE-AUTO-003.8:
-  the debug AABB overlay now agrees with the 2D pass — local commit, NOT
-  pushed)
+- **HEAD**: `deb5ae64e812011d3aa75becbc97d9658b479fd5` (PE-AUTO-003.9:
+  `Renderer::destroyAll()` now resets the AABB GL names — local commit,
+  NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 13 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 14 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
-  PE-AUTO-003.8 `4410049`, and the earlier local commits — all unpushed;
-  push remains owner-held)
+  PE-AUTO-003.8 `4410049`, PE-AUTO-003.9 `deb5ae6`, and the earlier local
+  commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

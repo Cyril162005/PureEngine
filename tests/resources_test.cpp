@@ -344,6 +344,79 @@ static bool checkResourceFailReasons() {
     return ok;
 }
 
+// --- PE-AUTO-003.10: the CACHED path must propagate the failure reason
+// (the resource audit finding F1). The cache-miss path used to call the
+// BOOL loadBinaryBlob, so the reason the underlying loader computed was
+// discarded and a cached-path consumer could never learn WHY a load
+// failed. The overload is additive: the original two-argument signature
+// stays and keeps its exact behaviour. ---
+static bool checkCachedFailReasons() {
+    bool ok = true;
+    pe::clearBinaryCache();
+    pe::ResourceFail r = pe::ResourceFail::BadFormat;
+
+    // 1. a MISSING file through the cached path: the reason must survive.
+    std::vector<uint8_t> miss;
+    if (pe::loadBinaryBlobCached("res_test_no_cached_reason_zz.bin", miss, &r)) {
+        std::cerr << "cached reasons: a missing file must fail\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::FileNotFound) {
+        std::cerr << "cached reasons: the cached path must report FileNotFound (got "
+                  << static_cast<int>(r) << ")\n";
+        ok = false;
+    }
+    // The failure is never cached (unchanged contract).
+    if (pe::binaryCache().size() != 0) {
+        std::cerr << "cached reasons: a failed load must not enter the cache\n";
+        ok = false;
+    }
+
+    // 2. a REAL file through the cached path (cache MISS): None + bytes.
+    r = pe::ResourceFail::FileNotFound;
+    std::vector<uint8_t> hit;
+    if (!pe::loadBinaryBlobCached("prefabs/enemy.txt", hit, &r) || hit.empty()) {
+        std::cerr << "cached reasons: the cached load of a real file must succeed\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::None) {
+        std::cerr << "cached reasons: a successful cached load must report None\n";
+        ok = false;
+    }
+    if (pe::binaryCache().size() != 1) {
+        std::cerr << "cached reasons: the successful load must be cached\n";
+        ok = false;
+    }
+
+    // 3. the cache HIT path: None (a hit is a success) + the same bytes.
+    r = pe::ResourceFail::BadFormat;
+    std::vector<uint8_t> hit2;
+    if (!pe::loadBinaryBlobCached("prefabs/enemy.txt", hit2, &r) || hit2 != hit) {
+        std::cerr << "cached reasons: the cache hit must return the cached bytes\n";
+        ok = false;
+    }
+    if (r != pe::ResourceFail::None) {
+        std::cerr << "cached reasons: a cache hit must report None\n";
+        ok = false;
+    }
+
+    // 4. the ORIGINAL signature still works beside the overload (no
+    // consumer migration): the same call, no reason pointer.
+    pe::clearBinaryCache();
+    std::vector<uint8_t> legacy;
+    if (!pe::loadBinaryBlobCached("prefabs/enemy.txt", legacy) || legacy.empty()) {
+        std::cerr << "cached reasons: the original cached signature must still load\n";
+        ok = false;
+    }
+    std::vector<uint8_t> legacyMiss;
+    if (pe::loadBinaryBlobCached("res_test_no_cached_reason_zz.bin", legacyMiss)) {
+        std::cerr << "cached reasons: the original cached signature must still fail on a missing file\n";
+        ok = false;
+    }
+    pe::clearBinaryCache();
+    return ok;
+}
+
 // --- PE-AUTO-002 STEP A: golden v1 pack pin. The v1 loader is a
 // PASS-THROUGH (resources.h: the pack file's OWN bytes; entryName ignored;
 // fallback = entryName as a direct file; both missing = false + empty out).
@@ -842,6 +915,7 @@ int main() {
     const bool probePriorityOk = checkProbePriority();
     const bool textureFailureOk = checkTextureFailureHeadless();
     const bool failReasonsOk = checkResourceFailReasons();
+    const bool cachedReasonsOk = checkCachedFailReasons();
     const bool packV1GoldenOk = checkPackV1Golden();
     const bool packV2Ok = checkPackV2();
     const bool cacheOk = checkCache();
@@ -850,7 +924,7 @@ int main() {
     pe::clearBinaryCache();
 
     if (!blobFailureOk || !blobSuccessOk || !probePriorityOk ||
-        !textureFailureOk || !failReasonsOk || !packV1GoldenOk || !packV2Ok ||
+        !textureFailureOk || !failReasonsOk || !cachedReasonsOk || !packV1GoldenOk || !packV2Ok ||
         !cacheOk || !packOk || !textureLifetimeOk) {
         std::cerr << "resources_test: FAILED\n";
         return 1;
