@@ -1,0 +1,86 @@
+{
+  "id": "PE-AUTO-003.12",
+  "date_opened": "2026-12-13",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Q1 of the owner continuation: produce a CURRENT candidate binary built from the 16 verified source commits without touching build/ or build/Release/PureEngine.exe - configure-parity first, then a full build in build_verify/, full ctest, a 3x launch/alive/clean-exit check, and a candidate baseline hash - and report every configuration difference",
+  "authorization_ref": "owner message PE-AUTO-003 CONTINUATION, 2026-12-13: 'Q1 - BUILD TO A SEPARATE OUTPUT (first) ... 1a. CONFIGURE PARITY FIRST ... Configure a NEW directory build_verify/ with the SAME generator and platform; no substitutions. Do not touch build/. Verify (do not assume) that the CRT setting in CMakeLists.txt carried over: compare the generated build_verify project file against build/'s for RuntimeLibrary, Optimization, InlineFunctionExpansion, GenerateDebugInformation. Report every difference. ... 1b. RAM >= ~1.5 GB, one heavy tool at a time, parallelism 1. Build the full engine in build_verify. Never overwrite, move or relink build/Release/PureEngine.exe ... 1c. Full ctest against build_verify ... Then launch the NEW binary three times: starts, stays alive, exits cleanly; record exit codes. Claim ONLY that. ... 1d. Record the new SHA-256 as a CANDIDATE baseline, distinct from CC187A69, and state whether parity held ... 1e. build_verify/ is untracked build output: never stage it, never copy it over build/Release.'",
+  "target_files": [
+    "CHANGE_RECORDS/PE-AUTO-003.12.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md",
+    "docs/mission_handoff_PE-AUTO-003_2026-12-13.md"
+  ],
+  "governing_documents": [
+    "build/CMakeCache.txt (the recorded generator, platform and Release flag sets)",
+    "build/PureEngine.vcxproj vs build_verify/PureEngine.vcxproj (the generated project parity comparison)",
+    "AGENTS.md (build and verification: the ctest gate; no unverified claims)",
+    "owner continuation message Q1 (2026-12-13)"
+  ],
+  "existing_behaviour": "The shipped build/Release/PureEngine.exe (SHA-256 CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D) predates all 16 verified source commits and is externally UPX-packed (the mission never relinks it), so no current binary exists that reflects the verified source. The mission's own builds were narrow test-target builds in build/ only.",
+  "intended_behaviour": "A fully separate build_verify/ directory configured with the SAME generator (Visual Studio 17 2022) and default platform as build/, built with /m:1, passing the full 12-test ctest gate, with the new binary launched three times (starts, stays alive, exits cleanly) and its SHA-256 recorded as a CANDIDATE baseline distinct from CC187A69. build/ and build/Release/PureEngine.exe are never touched; build_verify/ is never staged.",
+  "dependencies": [
+    "CMake 3.31 (the VS-bundled cmake.exe/ctest.exe)",
+    "the same FetchContent dependency sources (glfw 7482de60, miniaudio, stb) - reused byte-identically from build/_deps because this host's Git cannot spawn shell-script git commands (no usr\\bin; git submodule exits 128), which blocks a fresh FetchContent download"
+  ],
+  "compatibility_risks": [
+    "DISCLOSED DEVIATION (the only one): the dependency population for build_verify/ was copied byte-identically from build/_deps and the configure ran with FETCHCONTENT_FULLY_DISCONNECTED=ON (a CACHE variable; CMakeLists.txt is UNCHANGED). A clean download is impossible on this host (git submodule exits 128; see Q1a evidence). The generator, platform, toolset, CMakeLists.txt and flag sets are identical; only the dependency-delivery mechanism differs, and the sources are the same commits build/ uses.",
+    "The candidate exe CANNOT byte-match CC187A69: the shipped baseline is externally UPX-packed (no UPX step exists in any build script - the standing finding), while the candidate is the plain unpacked CMake output. The baseline also embeds build/-specific absolute paths. The candidate is therefore recorded as a SEPARATE baseline, exactly as Q1d instructs.",
+    "Rendering is NOT claimed: the launch check proves process start, alive and clean exit only. No frame counter, draw-call count or screenshot evidence was captured (the menu state prints no frame report), so 'rendering: NOT PROVEN by this check'.",
+    "build_verify/ stays untracked and unstaged; nothing is copied over build/Release."
+  ],
+  "expected_tests": [
+    "cmake -S . -B build_verify -G 'Visual Studio 17 2022' -DFETCHCONTENT_FULLY_DISCONNECTED=ON -> exit 0",
+    "parity comparison of the generated project files (RuntimeLibrary, Optimization, InlineFunctionExpansion, GenerateDebugInformation + full normalized diff)",
+    "cmake --build build_verify --config Release -- /m:1 -> exit 0 (background, one heavy tool)",
+    "ctest --test-dir build_verify -C Release --output-on-failure -> 12/12, exit 0",
+    "3x launch of build_verify/Release/PureEngine.exe: alive after 6 s, WM_CLOSE to the game window -> exit code recorded",
+    "sha256 of build_verify/Release/PureEngine.exe (candidate) and build/Release/PureEngine.exe (unchanged CC187A69)",
+    "git --no-pager status: build_verify/ untracked and unstaged; the protected files untouched"
+  ],
+  "rollback": "Delete build_verify/ (untracked mission output); no tracked file depends on it.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "CHANGE_RECORDS/PE-AUTO-003.12.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/mission_handoff_PE-AUTO-003_2026-12-13.md"
+    ],
+    "verification_commands": [
+      "build/CMakeCache.txt keys recorded: CMAKE_GENERATOR 'Visual Studio 17 2022', CMAKE_GENERATOR_PLATFORM empty (default), CMAKE_GENERATOR_TOOLSET empty, CMAKE_CXX_FLAGS_RELEASE '/MD /O2 /Ob2 /DNDEBUG', CMAKE_EXE_LINKER_FLAGS_RELEASE '/INCREMENTAL:NO', CMAKE_COMMAND/CTEST_COMMAND = the VS-bundled CMake 3.31",
+      "FIRST configure attempt (clean download): cmake -S . -B build_verify -G 'Visual Studio 17 2022' -> EXIT=1 (251.8 s) - FetchContent cloned glfw to 7482de60, then the submodule-update step failed: fatal: 'submodule' appears to be a git command, but we were not able to execute it (exit 128 reproduced directly with git submodule status; C:\\Program Files\\Git\\usr\\bin does not exist while bin\\sh.exe does - this Git cannot spawn ANY shell-script git command)",
+      "cmake -S . -B build_verify -G 'Visual Studio 17 2022' -DFETCHCONTENT_FULLY_DISCONNECTED=ON with the byte-identical dependency sources copied from build/_deps -> CONFIGURE_EXIT=0 (191.2 s)",
+      "PARITY: build_verify/CMakeCache.txt carries the SAME generator/platform/toolset and the SAME Release flag strings; the generated PureEngine.vcxproj is 589 lines in BOTH trees with RuntimeLibrary=MultiThreaded (Release) / MultiThreadedDebug (Debug), Optimization=MaxSpeed, InlineFunctionExpansion=AnySuitable, GenerateDebugInformation=false (Release) - byte-identical per configuration; hostile_data_test/resources_test/Pong/Platformer vcxproj files match the same way",
+      "PARITY (full normalized diff, 'build_verify'->'build'): PureEngine.vcxproj 16 differing lines, hostile_data_test 16, resources_test 12, Pong 14, Platformer 16 - ALL are ProjectGuid values and ZERO_CHECK AdditionalInputs bookkeeping (re-configure trigger lists); NO compile/link setting differs",
+      "cmake --build build_verify --config Release -- /m:1 -> BUILD_VERIFY_EXIT=0 (background; log tail shows all targets linked; exactly 3 warning lines, all pre-existing: miniaudio's own C4244 and the two known hostile_data_test C4244 at :10351/:10353; zero errors)",
+      "ctest --test-dir build_verify -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_VERIFY_EXIT=0 (76.74 s)",
+      "3x launch of build_verify/Release/PureEngine.exe (CWD=build_verify/Release, console hidden): run1 alive6s=True title='PureEngine - Step 1' exit=0; run2 alive6s=True title='PureEngine - Step 1' exit=0; run3 alive6s=True title='PureEngine - Step 1' exit=0 - WM_CLOSE posted to the GAME window (EnumWindows by PID + exact title), each exited cleanly",
+      "sha256 build_verify/Release/PureEngine.exe -> F64887A88554AFBA2CFD36B625DCC1FC109D9CBB23C1E64614661E3BCBA3CB18 (the CANDIDATE baseline)",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED, re-verified after the build)",
+      "git --no-pager status: build_verify/ untracked and unstaged; assets/hostile_default.txt and Testing/ untouched by Q1"
+    ],
+    "results": [
+      "Q1a CONFIGURE PARITY: HELD. Same generator (Visual Studio 17 2022), same default platform (x64 in both trees' project files), same empty toolset, identical Release flag strings, and the four instructed properties byte-identical per configuration across five compared project files. The ONLY differences after path normalization are metadata: per-directory ProjectGuid values (CMake derives them from the build-dir path) and the ZERO_CHECK AdditionalInputs re-configure trigger lists (build/'s froze at its original configure, build_verify/'s was written by this one). Neither affects any compile or link setting. VERDICT: configuration-equivalent.",
+      "DISCLOSED DEVIATION (the only one): the dependency sources were REUSED byte-identically from build/_deps with FETCHCONTENT_FULLY_DISCONNECTED=ON because a clean FetchContent download is impossible on this host - git submodule exits 128 (C:\\Program Files\\Git\\usr\\bin is entirely absent; bin\\sh.exe exists, but git's shell-script commands resolve to usr\\bin). CMakeLists.txt is UNCHANGED. The first clean-configure attempt and its exact failure are recorded above.",
+      "Q1b FULL BUILD: BUILD_VERIFY_EXIT=0 with /m:1 (one heavy tool; started when free RAM measured 1.78 GB). Three warning lines total, all pre-existing (miniaudio's own C4244; the two known hostile_data_test C4244s). build/ was never touched and build/Release/PureEngine.exe re-hashes to CC187A69 after the build.",
+      "Q1c FULL GATE ON THE CANDIDATE: 12/12 (CTEST_VERIFY_EXIT=0). LAUNCH CHECK: three runs each STARTED, STAYED ALIVE at least 6 s, and EXITED CLEANLY with code 0 when WM_CLOSE was posted to the game window (title 'PureEngine - Step 1', matched by PID+title via EnumWindows). RENDERING: NOT PROVEN by this check - no frame counter, draw-call count or screenshot evidence was captured (the menu state prints no frame report); the claim is start/alive/clean-exit ONLY, exactly as Q1c instructs. No TEST-362 row was marked.",
+      "AN ARTIFACT DISCLOSED (not hidden): in an earlier 3-run attempt the close was sent to the CONSOLE window (CloseMainWindow), which kills a console-subsystem process with 0xC000013A (STATUS_CONTROL_C_EXIT) - two runs showed that and one exited 0. The check was REDONE targeting the game window specifically, giving the 3/3 exit-0 evidence above. Both sets of numbers are on the record.",
+      "Q1d CANDIDATE BASELINE: build_verify/Release/PureEngine.exe SHA-256 F64887A88554AFBA2CFD36B625DCC1FC109D9CBB23C1E64614661E3BCBA3CB18 - DISTINCT from CC187A69, for two expected reasons: (1) the shipped baseline is externally UPX-packed (no UPX step exists in any build script - the standing finding), the candidate is the plain unpacked CMake output; (2) the two binaries embed different build-dir absolute paths. PARITY HELD where it is decidable: configuration parity (Q1a), the full 12/12 gate, and the serialization format pins are green - checkPersistenceFormatPins (B2 the 35-field shape, B3 the 35-field loader, P2 byte-identity to the pre-362 format) and the 4-decimal precision pin (hostile_data_test.cpp:10038 in checkEditorLiteSafety) all passed inside the build_verify hostile_data_test run. The preserved smoke evidence was captured on CC187A69 and remains FORMAT-COMPATIBLE with this candidate.",
+      "Q1e: build_verify/ stayed untracked and unstaged throughout; nothing was copied over build/Release."
+    ],
+    "failures": [
+      "The FIRST configure failed (exit 1, 251.8 s): FetchContent's clone step ran git submodule update, which cannot spawn on this host (usr\\bin missing). The failure, the direct git submodule status reproduction (exit 128) and the install-layout inspection (usr\\bin absent, bin\\sh.exe present) are all on the record; the disclosed reuse of the identical dependency sources is the workaround, not a substitution of dependencies.",
+      "The FIRST launch batch closed the console window (0xC000013A on 2 of 3 runs) instead of the game window. The check was redesigned (EnumWindows PID+title, PostMessage WM_CLOSE to the game window) and repeated, giving 3/3 exit 0. Both attempts are recorded; the final claim uses only the corrected check.",
+      "One earlier non-fatal environment incident: the .git/index.lock left by the interrupted session (created 2026-12-13T02:41:07Z during the timed-out git status) was removed after confirming no git process was running (removed ~06:17Z)."
+    ],
+    "git_checkpoint": "06d04c41bb1f6086a32ebe4fbfa5e5ee6642bec2 (base; the record-keeping commit is on top of it)",
+    "remaining_risks": [
+      "The candidate binary is UNPACKED CMake output: if the owner wants a packed candidate matching the shipped distribution shape, the external UPX step is owner-side (no packing tool exists in the repo, and adding one would be a toolchain change).",
+      "The clean-download path stays broken on this host until the Git installation is repaired (usr\\bin restored) - the same defect Q3 works around for hooks. Any future fresh configure needs either the repaired Git or the disclosed FETCHCONTENT_FULLY_DISCONNECTED reuse.",
+      "Rendering remains NOT PROVEN by process checks; the owner's smoke (TEST-362) remains the only authorized rendering evidence and stays NOT ACCEPTED.",
+      "build_verify/ (~1.5 GB of build output incl. the copied dependency sources) remains on disk as the candidate tree; it is untracked and never staged."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

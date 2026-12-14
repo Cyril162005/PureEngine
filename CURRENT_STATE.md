@@ -213,6 +213,23 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     restores SHA-verified. ctest 12/12. The SKIP LEDGER is updated.
     New protocol lesson: a backup restore must bump the file timestamp or
     the incremental build silently keeps the mutated code.
+  - **Q1 (owner continuation, 2026-12-13, DONE)** candidate binary built in
+    `build_verify/` with configure parity HELD (same generator/platform/
+    toolset and flag strings; the four instructed properties byte-identical
+    per configuration; the only normalized differences are ProjectGuids and
+    ZERO_CHECK bookkeeping). Full build exit 0 (/m:1); ctest 12/12 IN
+    build_verify; 3/3 launches started, stayed alive >= 6 s and exited
+    cleanly (0) on a game-window close. **Candidate baseline
+    F64887A88554AFBA2CFD36B625DCC1FC109D9CBB23C1E64614661E3BCBA3CB18**
+    (distinct from CC187A69: the shipped binary is externally UPX-packed
+    and the build dirs differ). Format pins P1/P2/B2/B3 green -> the
+    serialization is unchanged and the preserved smoke evidence stays
+    format-compatible. build/Release/PureEngine.exe re-hashed CC187A69
+    after the build; build_verify/ untracked, never staged. Disclosed: the
+    dependency sources were reused byte-identically from build/_deps with
+    FETCHCONTENT_FULLY_DISCONNECTED=ON because this host's Git cannot spawn
+    shell-script git commands (no usr\bin; git submodule exit 128).
+    Rendering: NOT PROVEN by this check. (PE-AUTO-003.12)
 
 ## PE-AUTO-002 mission clock (closed)
 
@@ -236,16 +253,17 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `9799bf2658d782e1ec6e9972636076ab35b57c89` (PE-AUTO-003:
-  the final handoff — local commit, NOT pushed)
+- **HEAD**: `06d04c41bb1f6086a32ebe4fbfa5e5ee6642bec2` (PE-AUTO-003.11:
+  ReadError proven reachable + the failed-read out contract fixed — local
+  commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 16 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 17 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
   PE-AUTO-003.8 `4410049`, PE-AUTO-003.9 `deb5ae6`, PE-AUTO-003.10
-  `450eadb`, the handoff `9799bf2`, and the earlier local commits — all
-  unpushed; push remains owner-held)
+  `450eadb`, the handoff `9799bf2`, PE-AUTO-003.11 `06d04c4`, and the
+  earlier local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

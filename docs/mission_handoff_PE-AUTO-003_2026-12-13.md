@@ -145,3 +145,21 @@ land; this section never duplicates §1-§7.
   the byte-identical dependency sources reused from `build/_deps` and
   `FETCHCONTENT_FULLY_DISCONNECTED=ON` (a cache variable; no CMakeLists.txt
   change) — disclosed here and in the Q1 record.
+- **Q1 — DONE, PARITY HELD** (PE-AUTO-003.12): `build_verify/` configured
+  with the same generator/platform/toolset and identical Release flag
+  strings; the four instructed properties (RuntimeLibrary, Optimization,
+  InlineFunctionExpansion, GenerateDebugInformation) are byte-identical per
+  configuration across five compared project files — the only normalized
+  differences are per-directory ProjectGuids and ZERO_CHECK input
+  bookkeeping. Full build exit 0 (/m:1, three pre-existing warnings, zero
+  errors); **ctest 12/12 in build_verify**; **3/3 launches: started, stayed
+  alive ≥6 s, exited cleanly with code 0** when WM_CLOSE hit the game
+  window. **Candidate baseline:
+  `F64887A88554AFBA2CFD36B625DCC1FC109D9CBB23C1E64614661E3BCBA3CB18`** —
+  distinct from CC187A69 for two expected reasons (the shipped binary is
+  externally UPX-packed; build-dir paths differ). Format pins P1 (4dp),
+  P2 (byte-identity), B2, B3 all green in the candidate's 12/12 →
+  serialization unchanged, the preserved smoke evidence stays
+  format-compatible. `build/Release/PureEngine.exe` re-hashed CC187A69
+  after the build. Rendering: NOT PROVEN by this check (start/alive/clean
+  exit only). build_verify/ untracked, never staged.
