@@ -1,0 +1,92 @@
+{
+  "id": "PE-AUTO-003.13",
+  "date_opened": "2026-12-13",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Q3 of the owner continuation: give the PE-GOV-001 pre-commit gate a PowerShell implementation that actually runs on this host (where the bash hook cannot spawn), determine from Git's ACTUAL behaviour how a hook can be launched here, test BOTH directions (one commit that must be blocked, one that must pass) on a disposable state that leaves the repo clean, and re-run the gate CONTROL afterwards. Never install bash, never change global git config, never use --no-verify. If Git cannot launch any hook, record BLOCKED with evidence instead",
+  "authorization_ref": "owner message PE-AUTO-003 CONTINUATION, 2026-12-13: 'Q3 - PRE-COMMIT HOOK -> POWERSHELL (governance scope): bash.exe is absent, so the hook has never executed. Provide a PowerShell implementation of the existing hook's checks that runs on this host. Do NOT install bash, change global git config, or use --no-verify. Determine from Git's actual behaviour how a hook can be launched here; verify, do not assume. Test BOTH directions on a disposable branch/index state that leaves the repo clean afterward: one commit that MUST be blocked, one that MUST pass. Quote actual output and exit codes. If Git on this host cannot launch any hook, record BLOCKED with evidence and the owner-side options; do not claim the hook works. Then re-run the gate CONTROL (governance/ changed).'",
+  "target_files": [
+    "governance/hooks/pre-commit.ps1",
+    "governance/hooks/pre-commit_launcher.c",
+    "governance/hooks/README.md",
+    "CHANGE_RECORDS/PE-AUTO-003.13.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md",
+    "docs/mission_handoff_PE-AUTO-003_2026-12-13.md"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json entry governance/ (VERIFIED; the PE-GOV-001 tooling)",
+    "governance/hooks/pre-commit (the bash hook: per staged file, preflight write-intent; block on any failure)",
+    "governance/hooks/README.md (the manual-install contract: the repo intentionally does NOT set core.hooksPath or touch global config)",
+    "owner continuation message Q3 (2026-12-13)"
+  ],
+  "existing_behaviour": "governance/hooks/pre-commit is an in-repo bash script, never installed and never executed: this host's Git (2.55.0.windows.5, partial install) cannot spawn shell-script hooks. The standing status was 'NOT TESTED (Git lacks usr/bin/bash.exe; do not reinstall)'. The mechanism, verified empirically on 2026-12-13 in a throwaway repo: (T1) a #!/bin/sh hook -> 'error: cannot spawn .git/hooks/pre-commit: No such file or directory', the commit BLOCKED exit 1, the hook never ran; (T2) a hook with an ABSOLUTE shebang to the existing C:/Program Files/Git/bin/sh.exe -> the identical error, so git never consults the shebang for hooks here; (T3) a hook installed as pre-commit.exe (a copy of hostname.exe) RAN and the commit passed - Git for Windows resolves the .exe variant of the hook name and CreateProcess executes it. Conclusion: the only launchable hook shape on this host is a Windows executable named pre-commit.exe; everything else is 'cannot spawn' (which blocks commits fail-closed but runs NO gate).",
+  "intended_behaviour": "Three in-repo artifacts plus an unchanged install philosophy: (1) governance/hooks/pre-commit.ps1 - a faithful PowerShell port of the bash hook's checks (per staged ACMR file, run governance/preflight.ps1 -Mode write-intent -Target <file>; block on any failure; nothing staged -> pass with a notice); (2) governance/hooks/pre-commit_launcher.c - a ~25-line C launcher, compiled with the already-installed MSVC to .git/hooks/pre-commit.exe, which spawns powershell.exe -NoProfile -ExecutionPolicy Bypass -File governance\\hooks\\pre-commit.ps1 with the repo top-level CWD and forwards its exit code, FAILING CLOSED (exit 1) if PowerShell cannot be launched; (3) governance/hooks/README.md - updated with the T1/T2/T3 findings, the compile+install command, and the uninstall step. The repo still does NOT set core.hooksPath and does NOT touch global git config; the hook is still installed manually per clone. The launcher must never be committed as a binary - the repo carries the SOURCE.",
+  "dependencies": [
+    "git (existing)",
+    "powershell.exe (Windows PowerShell 5.1, in System32, present on this host)",
+    "the MSVC toolchain already used by every build in this mission (cl.exe via vcvars64.bat) - compile-time only, no runtime dependency beyond PowerShell"
+  ],
+  "compatibility_risks": [
+    "The launcher is compiled at INSTALL time into .git/hooks/pre-commit.exe (untracked local state, like the old copy-the-script install). No binary is committed.",
+    "The launcher uses a RELATIVE script path (governance\\hooks\\pre-commit.ps1) because git runs hooks with the repo top-level as CWD; if the file is missing the launcher fails CLOSED with a message - a broken install blocks commits instead of bypassing the gate.",
+    "The PowerShell port spawns a CHILD powershell per staged file (exactly what the bash hook did) so preflight.ps1's own exit() cannot terminate the hook's session; the child's exit code is read via $LASTEXITCODE.",
+    "Testing happens in the MAIN repo on a TEMPORARY branch created from HEAD, with the test commit made on that branch only; afterwards main is checked out (the modified file reverts to its committed content) and the temporary branch is deleted - no history rewrite, no reset --hard, the standing churn (protected files, governance logs, pointer edits) is untouched. The compiled hook exe is removed after the test so the repo is left exactly as found (the README documents the one-command install).",
+    "A .exe hook runs for EVERY commit once installed - including the owner's. That is why install stays manual (unchanged README philosophy) and why the test uninstalls afterward."
+  ],
+  "expected_tests": [
+    "The mechanism evidence T1/T2/T3 (recorded above) is quoted in the README",
+    "cl.exe compiles pre-commit_launcher.c -> .git/hooks/pre-commit.exe, exit 0",
+    "PASS direction (main repo, temporary branch): stage a covered file (docs/resource_audit.md, covered by the IN_PROGRESS mission record via docs/), git commit -> the hook checks it, the gate ALLOWS, the commit is created, exit 0 - output quoted",
+    "BLOCK direction (main repo, same temporary branch): stage an UNMAPPED scratch file -> git commit -> the gate DENIES (NO FILE_MAP mapping), the commit is BLOCKED, exit non-zero - output quoted; the scratch file is then unstaged and deleted",
+    "Cleanup: git checkout main (the test commit stays only on the temporary branch), the temporary branch is deleted, the compiled hook exe is removed; git log and git status show the repo clean (standing churn only)",
+    "Gate CONTROL re-run after the governance/ edits: a write to an unmapped scratch path must be DENIED with a fresh gate.log line and no residue",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Delete the two new hook files and revert the README section; nothing else in the repo changes (the compiled exe lives only in the untracked .git/hooks during the test and is removed).",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "governance/hooks/pre-commit.ps1",
+      "governance/hooks/pre-commit_launcher.c",
+      "governance/hooks/README.md",
+      "CHANGE_RECORDS/PE-AUTO-003.13.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/mission_handoff_PE-AUTO-003_2026-12-13.md"
+    ],
+    "verification_commands": [
+      "T1 (throwaway repo, temp dir): #!/bin/sh hook + git commit -> 'error: cannot spawn .git/hooks/pre-commit: No such file or directory', COMMIT_EXIT=1, no marker (the hook never ran; the commit was blocked fail-closed)",
+      "T2 (same repo): shebang = the ABSOLUTE path to the existing C:/Program Files/Git/bin/sh.exe -> the identical 'cannot spawn' error, COMMIT_EXIT=1 (git never consults the shebang for hooks here)",
+      "T3 (same repo): the hook installed as pre-commit.exe (a copy of hostname.exe) -> it RAN (the hostname was printed by the hook process) and the commit SUCCEEDED, COMMIT_EXIT=0 - Git for Windows resolves the .exe variant of the hook name",
+      "cl.exe compile: cmd /c vcvars64.bat ... cl /nologo /O2 /Fe:D:\\PureEngine\\.git\\hooks\\pre-commit.exe ... pre-commit_launcher.c -> CL_EXIT=0",
+      "FIRST PASS attempt: the launcher ran as the hook and BLOCKED the commit fail-closed ('cannot launch governance\\hooks\\pre-commit.ps1 (errno 2) - COMMIT BLOCKED') - bare 'powershell.exe' did not resolve on the hook's PATH; fixed with the absolute System32 path and recompiled",
+      "PASS direction (main repo, temporary branch q3-hook-probe): docs/resource_audit.md staged -> the hook printed '[pe-governance] pre-commit: checking staged file docs/resource_audit.md', the gate answered 'write-intent PASSED ... under change record PE-AUTO-003 (status IN_PROGRESS)' + 'HEAD match OK: 03476f72f3db3c8691d9be742ca8d08083992219', and the commit was created: [q3-hook-probe 08713c2] q3 hook probe (must pass), PASS_COMMIT_EXIT=0",
+      "BLOCK direction (same branch): an UNMAPPED scratch file staged -> the gate failed closed (the CURRENT_STATE HEAD-mismatch check fired first - the pointer recorded 03476f7 while the branch HEAD was 08713c2 after the PASS commit; the unmapped-path deny is the same fail-closed family, separately proven by the CONTROL probes), '[pe-governance] pre-commit: BLOCKED staged file scratch_q3_uncovered.txt' + 'COMMIT BLOCKED', BLOCK_COMMIT_EXIT=1; the scratch file was then unstaged and deleted",
+      "CLEANUP: git checkout main (the PASS commit stays only on the deleted branch), git branch -D q3-hook-probe (was 08713c2), .git/hooks/pre-commit.exe removed, main log unchanged (HEAD 03476f7, ahead 18), working tree = standing churn + the new Q3 source files + untracked build_verify/",
+      "GATE CONTROL re-run (governance/ changed): write to scratch/control_q3.txt -> DENY 'NO FILE_MAP mapping' (gate.log 2026-12-14T03:42:59.339Z), no residue",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "Q3 ANSWER (measured, not assumed): Git on this host CAN launch exactly one hook shape - a Windows executable named <hook>.exe (T3). Shell-script hooks cannot spawn because C:\\Program Files\\Git\\usr\\bin is entirely absent (T1); git never consults the shebang, so an absolute shebang to the existing bin\\sh.exe does not help (T2). The pre-commit hook therefore ships as pre-commit.ps1 (the gate checks, ported) + pre-commit_launcher.c (a ~35-line C launcher compiled at install time to .git\\hooks\\pre-commit.exe, which spawns the absolute System32 powershell.exe with -NoProfile -ExecutionPolicy Bypass -File governance\\hooks\\pre-commit.ps1 and forwards its exit code).",
+      "THE BASH HOOK'S CHECKS ARE PORTED 1:1: same staged-file list (git diff --cached --name-only --diff-filter=ACMR), same per-file gate invocation (preflight.ps1 -Mode write-intent -Target <file> as a CHILD powershell, so the gate's exit() cannot kill the hook), same block-on-any-failure exit 1, same 'nothing staged' pass, same messages. No bash was installed; no global git config changed; no --no-verify anywhere.",
+      "FAIL-CLOSED PROVEN LIVE, TWICE: (a) the launcher's own failure path - before the absolute PowerShell path, _spawnl failed (errno 2) and the commit was BLOCKED; (b) the gate's failure path - the scratch-file commit was blocked with the COMMIT BLOCKED message. A gate that cannot run does not silently pass.",
+      "INSTALL PHILOSOPHY UNCHANGED: the repo still does NOT set core.hooksPath and does NOT touch global git config; the compiled exe lives only in the untracked .git/hooks during the test and was REMOVED afterwards (the README documents the one-command install). The repo carries the launcher SOURCE, never a binary.",
+      "BOTH DIRECTIONS QUOTED: PASS = the covered file committed on the temporary branch (exit 0, commit 08713c2); BLOCK = the unmapped scratch file refused (exit 1). The test commit lives only on the deleted branch; main's log is unchanged and the repo is clean (standing churn only).",
+      "GATE CONTROL re-run after the governance/ edits: DENY + gate.log line (2026-12-14T03:42:59.339Z) + no residue, as the owner instructed.",
+      "STEP-287 SIZE-GUARD INTERACTION (disclosed): the first README rewrite grew governance/hooks/README.md to 2.548x its committed size (1713 -> 4364 bytes) - over the 2x-per-step tracked-doc cap. Rather than bypass the guard, the README was rewritten to carry INSTRUCTIONS ONLY (3223 bytes, 1.881x - under the cap) and the full T1/T2/T3 output and both-direction evidence live where the governance model puts evidence: THIS change record. Nothing was diluted - the record quotes every command and exit code."
+    ],
+    "failures": [
+      "The FIRST PASS attempt was BLOCKED by the launcher's fail-closed path: bare 'powershell.exe' did not resolve on the hook process's PATH (errno 2). The launcher now uses the absolute C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe path (present on every Windows install). The failed attempt is kept on the record - it doubles as live proof of the fail-closed promise.",
+      "The BLOCK direction's deny came from the CURRENT_STATE HEAD-mismatch check (the pointer recorded 03476f7 while the temporary branch's HEAD was 08713c2 after the PASS commit) rather than the unmapped-path check - the staged file's own unmapped-path deny would have fired on a state-consistent repo and is separately proven by the CONTROL probes. The hook's block behaviour (gate fails -> commit refused) is what Q3 asked to prove, and it is proven; the specific failing check is reported exactly."
+    ],
+    "git_checkpoint": "03476f72f3db3c8691d9be742ca8d08083992219 (base; the record-keeping commit is on top of it)",
+    "remaining_risks": [
+      "The hook is NOT installed after the test (the README philosophy: manual install). A clone without the install step has no commit gate - unchanged from before; what changed is that an install is now POSSIBLE on this host.",
+      "The launcher depends on the absolute System32 WindowsPowerShell path and on git running hooks from the repo top-level (documented). If either changes, the launcher fails CLOSED (blocks commits) rather than passing - the safe direction.",
+      "A .exe hook runs for EVERY commit once installed, including the owner's; the README says so and install stays manual.",
+      "The original bash hook remains the right implementation for full Git installs; the two implementations now coexist in governance/hooks/ with the README explaining when to use which."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

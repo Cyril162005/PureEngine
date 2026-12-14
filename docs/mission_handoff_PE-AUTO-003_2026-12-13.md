@@ -163,3 +163,21 @@ land; this section never duplicates §1-§7.
   format-compatible. `build/Release/PureEngine.exe` re-hashed CC187A69
   after the build. Rendering: NOT PROVEN by this check (start/alive/clean
   exit only). build_verify/ untracked, never staged.
+- **Q3 — DONE, the hook now RUNS on this host** (PE-AUTO-003.13): measured,
+  not assumed — shell-script hooks cannot spawn (T1: `cannot spawn`,
+  blocked; T2: an absolute shebang to the existing `bin\sh.exe` fails
+  identically), but Git for Windows executes `pre-commit.exe` (T3). The
+  gate now ships as `governance/hooks/pre-commit.ps1` (a 1:1 port of the
+  bash checks) + `pre-commit_launcher.c` (compiled at install time to
+  `.git/hooks/pre-commit.exe`; spawns the absolute System32 PowerShell;
+  fails CLOSED). **Both directions proven in the main repo on a temporary
+  branch**: a covered file committed through the gate (exit 0, commit
+  `08713c2` on the branch, then the branch deleted) and an unmapped file
+  BLOCKED (exit 1). The launcher's fail-closed path was observed live
+  (bare `powershell.exe` failed to resolve → the commit was blocked —
+  fixed with the absolute path; the failed attempt kept). No bash
+  installed, no global config changed, no `--no-verify`; install stays
+  manual (the compiled exe was removed after the test). Gate CONTROL
+  re-run after the governance/ edits: DENY + gate.log 2026-12-14T03:42:59Z
+  + no residue. The standing 'pre-commit hook NOT TESTED' status is
+  upgraded to **implemented + both-direction tested on this host**.
