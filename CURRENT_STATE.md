@@ -243,6 +243,16 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     removed after the test). Gate CONTROL re-run: DENY + gate.log
     2026-12-14T03:42:59Z + no residue. Status upgraded: pre-commit hook
     IMPLEMENTED + both-direction TESTED on this host. (PE-AUTO-003.13)
+  - **Q4 (owner continuation, 2026-12-14, DONE)** the empty-target deny is
+    UNREACHABLE BY CONSTRUCTION: only edit/write-family actions reach the
+    check (.opencode/plugins/pe-governance/index.ts:144-146 early-returns
+    everything else) and those tool schemas make the target path a required
+    non-empty string, so targets.length === 0 cannot be produced by any
+    tool-argument shape an agent has. The deny stays in the code (defense
+    in depth, fail-closed). Corroborated: zero actual empty-target DENY
+    decisions in 5019 gate.log lines. Status moved from 'verification gap
+    (IMPLEMENTED-NOT-VERIFIED)' to 'documented defensive limit'.
+    (PE-AUTO-003.14)
 
 ## PE-AUTO-002 mission clock (closed)
 
@@ -266,18 +276,17 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `03476f72f3db3c8691d9be742ca8d08083992219` (PE-AUTO-003.12:
-  the Q1 candidate binary in build_verify, parity held — local commit,
-  NOT pushed)
+- **HEAD**: `c5ed05c279f72b68adb0ed3145acbef46e2e8042` (PE-AUTO-003.13:
+  the pre-commit gate runs on this host — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 18 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 19 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
   PE-AUTO-003.8 `4410049`, PE-AUTO-003.9 `deb5ae6`, PE-AUTO-003.10
   `450eadb`, the handoff `9799bf2`, PE-AUTO-003.11 `06d04c4`,
-  PE-AUTO-003.12 `03476f7`, and the earlier local commits — all unpushed;
-  push remains owner-held)
+  PE-AUTO-003.12 `03476f7`, PE-AUTO-003.13 `c5ed05c`, and the earlier
+  local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

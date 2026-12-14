@@ -72,8 +72,17 @@ mission.
 - `ResourceFail::ReadError` — **NOT PROVEN**: no portable trigger exists for
   a real read failure on this host (the branch is code-read and the enum
   value is stable, but no test can fire it).
-- The empty-target deny — **IMPLEMENTED-NOT-VERIFIED**: the in-process gate
-  denies empty target lists by code, but no tool shape reaches it live.
+- The empty-target deny — **DOCUMENTED DEFENSIVE LIMIT** (re-classified from
+  "verification gap" under Q4, PE-AUTO-003.14): the deny is
+  **unreachable by construction** — only edit/write-family actions reach
+  the check (`index.ts:144-146` early-returns everything else), and those
+  tool schemas make the target path a required non-empty string, so
+  `targets.length === 0` cannot be produced by any tool-argument shape an
+  agent has. The deny stays in the code (defense in depth, fail-closed)
+  guarding against harness-level malformation. Corroborated: zero actual
+  `DENY (empty/unparseable targets)` decisions in 5019 gate.log lines
+  across the whole mission (the only text matches are the log's own
+  echoes of a search command).
 - The pre-commit hook — **NOT TESTED**: the installed Git
   (2.55.0.windows.5) lacks `usr/bin/bash.exe`, so hooks cannot spawn; do not
   reinstall Git. The script stays in-repo with installation instructions.
@@ -181,3 +190,9 @@ land; this section never duplicates §1-§7.
   re-run after the governance/ edits: DENY + gate.log 2026-12-14T03:42:59Z
   + no residue. The standing 'pre-commit hook NOT TESTED' status is
   upgraded to **implemented + both-direction tested on this host**.
+- **Q4 — CLOSED as a documented defensive limit** (PE-AUTO-003.14): the
+  empty-target deny is unreachable by construction — only edit/write-family
+  actions reach the check and their schemas make the path a required
+  non-empty string. Zero actual empty-target DENY decisions in 5019
+  gate.log lines. The deny code stays (defense in depth); the "verification
+  gap" framing is retired.

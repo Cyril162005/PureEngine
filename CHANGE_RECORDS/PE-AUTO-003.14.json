@@ -1,0 +1,59 @@
+{
+  "id": "PE-AUTO-003.14",
+  "date_opened": "2026-12-14",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Q4 of the owner continuation: determine whether ANY tool-argument shape can yield a write action with an EMPTY resource list. If yes, probe it with a disposable path and record the gate.log line; if unreachable by construction, say so plainly and move the empty-target deny from 'verification gap' to 'documented defensive limit'. Do not chase it further",
+  "authorization_ref": "owner message PE-AUTO-003 CONTINUATION, 2026-12-13: 'Q4 - EMPTY-TARGET DENY: RESOLVE OR CLOSE: Determine whether any tool-argument shape can yield a write action with an empty resource list. If yes, probe with a disposable path (never protected) and record the gate.log line. If unreachable by construction, record that plainly and move it from \"verification gap\" to \"documented defensive limit\". Do not chase it further.'",
+  "target_files": [
+    "CHANGE_RECORDS/PE-AUTO-003.14.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md",
+    "docs/mission_handoff_PE-AUTO-003_2026-12-13.md"
+  ],
+  "governing_documents": [
+    ".opencode/plugins/pe-governance/index.ts:136-156 (the permission-evaluate hook: the resources derivation, the write-capable early return, and the empty-targets deny - read-only for this step, no edit)",
+    "owner continuation message Q4 (2026-12-13)"
+  ],
+  "existing_behaviour": ".opencode/plugins/pe-governance/index.ts:147-156 - the in-process gate denies a write-capable action whose parseable target list is empty: targets = (rawResources || []).filter(r => typeof r === 'string'); if (targets.length === 0) { event.effect = 'deny'; message '... arrived with NO parseable file targets - fails closed'; gateLog('decision: DENY (empty/unparseable targets)') }. The standing status was 'IMPLEMENTED-NOT-VERIFIED: the in-process gate denies empty target lists by code, but no tool shape reaches it live' - the deny had never been observed because no reachable shape was known.",
+  "intended_behaviour": "The disposition is settled by construction, from three code facts in the same hook: (1) only EDIT_ACTIONS ('edit', 'write', 'apply_patch', 'patch', 'multiedit') reach the empty check - every other action early-returns ALLOW-UNTOUCHED before it (:144-146); (2) for those actions the harness derives event.resources from the tool call's arguments, and the edit/write tool schemas make the target path a REQUIRED non-empty string argument - a write-capable action cannot be constructed without at least one path, so rawResources is never empty and never string-free for them; (3) the filter (:141-143) can only remove non-string entries, and these shapes carry strings only. Therefore the empty-target deny is UNREACHABLE BY CONSTRUCTION through any tool-argument shape available to an agent on this harness - it is defensive code guarding against harness-level malformation, not an agent-reachable path. It stays in the code (defense in depth, fail-closed) and moves from 'verification gap (IMPLEMENTED-NOT-VERIFIED)' to 'documented defensive limit'. No probe is possible or needed; nothing is chased further.",
+  "dependencies": [],
+  "compatibility_risks": [
+    "The deny code is UNCHANGED - this step only re-classifies its status and records the reasoning. If the harness or the tool schemas ever change (a write-capable tool gaining an optional path), the re-classification must be revisited; the deny remains the correct fail-closed behaviour in every case.",
+    "The plugin file (.opencode/plugins/pe-governance/index.ts) is NOT edited by this step - the analysis is read-only, so the gate CONTROL re-run is not triggered by it."
+  ],
+  "expected_tests": [
+    "No test can run: the deny is unreachable by construction (the tool schemas make a path mandatory for every write-capable action, and non-write actions early-return before the check). The record cites the code lines and the schema argument; the absence of any DENY (empty/unparseable targets) line in gate.log across the entire mission - thousands of logged evaluate decisions including every write this mission made - is consistent with and corroborates the construction argument",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Revert the status lines in CURRENT_STATE.md and docs/mission_handoff_PE-AUTO-003_2026-12-13.md; no code changes exist to roll back.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "CHANGE_RECORDS/PE-AUTO-003.14.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md",
+      "docs/mission_handoff_PE-AUTO-003_2026-12-13.md"
+    ],
+    "verification_commands": [
+      "The analysis is read-only over .opencode/plugins/pe-governance/index.ts (:136-156) - no code was edited, so no build or ctest run is required",
+      "gate.log census (py -3 over the whole log): 5019 lines, ZERO actual 'decision: DENY (empty/unparseable targets)' lines - the only two text matches are the log's own echoes of search commands under action=\"shell\", which early-returns ALLOW-UNTOUCHED before the empty check (:144-146)",
+      "write-intent for all four touched targets -> EXIT=0 under this record",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "Q4 ANSWER: the empty-target deny is UNREACHABLE BY CONSTRUCTION through any tool-argument shape available to an agent on this harness. Three code facts: (1) only EDIT_ACTIONS (edit/write/apply_patch/patch/multiedit) reach the empty check - every other action early-returns ALLOW-UNTOUCHED first (index.ts:144-146); (2) for those actions event.resources derives from the tool call's arguments, and the edit/write tool schemas make the target path a REQUIRED non-empty string argument - a write-capable action cannot be constructed without at least one path, so rawResources is never empty and never string-free; (3) the filter (:141-143) can only drop non-string entries, and these shapes carry strings only.",
+      "DISPOSITION: moved from 'verification gap (IMPLEMENTED-NOT-VERIFIED)' to 'DOCUMENTED DEFENSIVE LIMIT'. The deny code stays unchanged (defense in depth, fail-closed) guarding against harness-level malformation that an agent cannot produce; if the harness or tool schemas ever change, the re-classification must be revisited.",
+      "CORROBORATION: zero actual empty-target DENY decisions in 5019 gate.log lines spanning the whole mission - thousands of evaluate decisions including every write this mission made. The two text matches found were the log's own echoes of the search command itself (action=shell, which early-returns), not gate decisions.",
+      "No probe was attempted because none is possible; nothing was chased further, exactly as the owner instructed."
+    ],
+    "failures": [
+      "None. The first record-registration attempt was refused by the gate because the CURRENT_STATE.md pointer was stale after the Q3 commit (records 03476f7, git HEAD c5ed05c) - the pointer was updated and the registration retried; the gate working as designed, kept on the record."
+    ],
+    "git_checkpoint": "c5ed05c279f72b68adb0ed3145acbef46e2e8042 (base; the record-keeping commit is on top of it)",
+    "remaining_risks": [
+      "If the harness or the tool schemas change (a write-capable tool gaining an optional path, or resources derivation changing shape), the deny could become reachable; the re-classification must be revisited then. The deny remains correct fail-closed behaviour in every case."
+    ],
+    "final_status": "VERIFIED"
+  }
+}
