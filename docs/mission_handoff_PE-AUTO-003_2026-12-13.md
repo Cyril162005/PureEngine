@@ -196,3 +196,17 @@ land; this section never duplicates §1-§7.
   non-empty string. Zero actual empty-target DENY decisions in 5019
   gate.log lines. The deny code stays (defense in depth); the "verification
   gap" framing is retired.
+- **Q5 audit — `src/tilemap.h` reviewed CLEAN (2026-12-14, read-only)**: the
+  whole 358-line boundary was read line by line (loader discipline, strict
+  parses, the row/dimension validation, `tilemapToEntities`, the
+  push-out). No defect meets the implementation bar. One micro-inefficiency
+  RECORDED as a note, deliberately not implemented: in
+  `collideEntityWithTilemap` the `c1`/`r1` clamps widen the scan to a full
+  row/column when the entity lies entirely outside the grid (e.g. an
+  entity left of the map gets `c1 = width-1`); correctness holds — every
+  scanned cell is rejected by `aabbOverlap` — so this is a perf shape with
+  no failing test, and per the Step-52/150 precedent it reopens only on a
+  measured breach. Remaining unaudited boundaries (queued as available
+  evidence work for a future session): audio.h (byte-routing is
+  owner-reserved), camera.h, font.h, particles.h, components.h, scene.h,
+  input.h, engine_time.h.
