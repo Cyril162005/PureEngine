@@ -279,6 +279,17 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     re-read fallback ran the full checklist from disk). V1 progress:
     FILE_MAP verdicts added for engine_time.h CLEAN, camera.h CLEAN (with
     the perspective-picking limitation noted), components.h.
+  - **Q5 AUDIT QUEUE COMPLETE (PE-CONT-001, 2026-12-16)**: all seven queued
+    boundaries audited, full-file reads, verdicts in FILE_MAP —
+    **font.h CLEAN, particles.h CLEAN, scene.h CLEAN (the
+    meshFiles/clear note: the Step-64 clear predates the Step-362 field;
+    unilaterally clearing it would desync the scene table from the
+    renderer's scene-owned registry — a correct reset needs renderer
+    coordination, queued owner proposal), input.h CLEAN**, plus the earlier
+    engine_time.h CLEAN, camera.h CLEAN, components.h (1 defect, fixed
+    under PE-AUTO-003.15). **NEXT per the objective: prove rendering with
+    a real observable** (frame/draw counter or screenshot; launch is not
+    render), then the top evidence-backed integration gap.
 
 ## PE-AUTO-002 mission clock (closed)
 
@@ -302,19 +313,19 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `75f3bc64a14d5d9c2f737431deb83bdeaaf1c757` (PE-CONT-001 Q5:
-  the tilemap audit closed the continuation green — local commit, NOT
-  pushed)
+- **HEAD**: `2dcfd10f4929612f60c3bbe4d22c1f128245efcd` (PE-AUTO-003.15:
+  heal() respects the health floor — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 21 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 22 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
   PE-AUTO-003.8 `4410049`, PE-AUTO-003.9 `deb5ae6`, PE-AUTO-003.10
   `450eadb`, the handoff `9799bf2`, PE-AUTO-003.11 `06d04c4`,
   PE-AUTO-003.12 `03476f7`, PE-AUTO-003.13 `c5ed05c`,
-  PE-AUTO-003.14 `a36b92b`, the Q5 close `75f3bc6`, and the earlier local
-  commits — all unpushed; push remains owner-held)
+  PE-AUTO-003.14 `a36b92b`, the Q5 close `75f3bc6`,
+  PE-AUTO-003.15 `2dcfd10`, and the earlier local commits — all unpushed;
+  push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

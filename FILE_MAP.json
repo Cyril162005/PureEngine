@@ -349,6 +349,112 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/font.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: bitmap-text logic boundary, Step 66; the B5-A ruling - all glyph GL stays in the renderer)",
+        "src/font.h:1-21 (the atlas contract: 37 cells, digits 0-9 -> 0-9, '.' -> 10, A-Z -> 11-36, lowercase folds, no glyph -> -1 and the caller still consumes the advance slot)"
+      ],
+      "architectural_area": "engine/font",
+      "purpose": "Pure bitmap-text LOGIC: character -> atlas cell, string advance width, alignment offset - no GL, directly CTest-provable without a graphics context",
+      "dependencies": [
+        "stdlib only (string)"
+      ],
+      "invariants": [
+        "Header-only, no font.cpp, no CMakeLists.txt change",
+        "fontCellFor returns -1 for anything without a glyph; the CALLER skips the draw but consumes the advance slot (the spaces-gap rule)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-15, full 56-line read): CLEAN - the cell mapping matches the documented 37-cell atlas contract and renderer.h's FONT_TEXT_CELL_COUNT"
+      ],
+      "associated_tests": [
+        "hostile_data_test (fontCells/fontMetrics checks, fontDraw, digitUv)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "2dcfd10f4929612f60c3bbe4d22c1f128245efcd",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/particles.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: particle pool/emitter boundary, Step 70)",
+        "src/particles.h:1-38 (the boundary header: engine-only, textured-triangle rendering limit stated up front, swap-with-back removal documented, dt <= 0 no-op everywhere, mins <= maxes assumed)"
+      ],
+      "architectural_area": "engine/particles",
+      "purpose": "Minimal particle foundation: a Particle pool, a rate-based Emitter (uniform XY-disc emission), an integrate-and-age update, and a converter into Entities for the existing drawWorld path (zero renderer changes)",
+      "dependencies": [
+        "entity.h (the Entity output type)",
+        "stdlib only (rand - the first rng use in src/, documented)"
+      ],
+      "invariants": [
+        "Header-only, no particles.cpp, no CMakeLists.txt change",
+        "dt <= 0 is a no-op everywhere: negative dt must never grow life or spawn",
+        "The emitter cap is drop-newest with the budget unit consumed (no backlog burst); a non-positive maxParticles means never spawn",
+        "updateParticles re-processes the swapped-in particle at the same index, so every live particle integrates exactly once per call; survivors may come out reordered (documented)",
+        "particlesToEntities skips the dead (life <= 0) and carries the truthful size/2 half-extent (inert - nothing collides particles)",
+        "Tests assert RANGES and COUNTS, never exact random values (no seeding needed)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-16, full 159-line read): CLEAN - the swap-remove loop, the cap and the accumulator termination all hold their documented contracts"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkEmitterRateAndCap, checkParticleMotion, checkParticleDeath, checkParticleColor, particleContract)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "2dcfd10f4929612f60c3bbe4d22c1f128245efcd",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/scene.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: scene + SceneManager boundary, Step 64)",
+        "src/scene.h:1-32 (the boundary header: ownership bookkeeping only; the POINTER-INVALIDATION note, F-01)",
+        "src/scene.h:62-95 (the Step 227 deferred spawn queue: safe from anywhere, flushed at end-of-frame outside any iteration)"
+      ],
+      "architectural_area": "engine/scene",
+      "purpose": "Scene ownership bookkeeping: named entity lists + optional tilemap, find-or-create loadScene, safe currentScene/sceneByName, index-stable spawn/kill/killRole lifecycle, the deferred spawn queue, and the Step 362 mesh-file table",
+      "dependencies": [
+        "entity.h",
+        "tilemap.h (loadTilemap)",
+        "scene_persist.h (the Step 323 persistence split - included after the namespace close)"
+      ],
+      "invariants": [
+        "Header-only, no scene.cpp, no CMakeLists.txt change",
+        "All failure paths are safe no-ops / false / nullptr - never crash; current is an INDEX so traffic cannot dangle it; raw activeScene pointers must be re-taken after structural changes (documented, F-01)",
+        "spawn/kill are INDEX-STABLE: kill marks alive = false without erasing so colliding[]/parentIndex/drawOrder keep addressing the same slots; killRole marks every live entity of an explicit roleId",
+        "loadTilemapIntoScene leaves scene.tilemap UNTOUCHED on failure",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-16, full 262-line read): CLEAN, with one NOTE (recorded, deliberately not changed): Scene::clear() (Step 64) predates the Step-362 meshFiles field and does not clear it - unilaterally clearing it would DESYNC the scene table from the renderer's scene-owned registry (Scene has no renderer access), so a correct reset needs renderer coordination; no live caller is harmed (the mesh-attach paths restage from live state)"
+      ],
+      "associated_tests": [
+        "hostile_data_test (sceneLifecycle, sceneNoOps, spawnAfterKill, multiPersist, the Step 362 mesh pins)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "2dcfd10f4929612f60c3bbe4d22c1f128245efcd",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/input.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: input boundary, Step 16)",
+        "src/input.h:1-48 (the boundary header: key polling + edge detection ONLY; the temporal-order contract poll -> read -> consume -> update)"
+      ],
+      "architectural_area": "engine/input",
+      "purpose": "Input boundary: raw key-state polling, per-key edge detection (the previous-frame snapshot with update() as its ONLY writer), the Step 88 action map with overrides, the Step 105 bindings loader, the Step 154 reset, the Step 117 mouse snapshots, and the Step 158 gamepad tail",
+      "dependencies": [
+        "GLFW (glfwGetKey/glfwGetCursorPos/glfwGetMouseButton)",
+        "gamepad.h (GamepadState + the pure button/edge reads)"
+      ],
+      "invariants": [
+        "Header-only, no input.cpp, no CMakeLists.txt change",
+        "isEdge is READ-only against the previous-frame snapshot; update() is the ONLY writer and runs once per frame AFTER edge consumption - a held key produces exactly ONE edge per press",
+        "Untracked keys report no edge; isActionEdge only fires for keys tracked at construction (the Step 157 keysForAllActions union closes the rebind gap)",
+        "loadInputBindings commits parsed overrides atomically; a file where nothing parses returns false and leaves existing overrides untouched; malformed lines warn and continue (the Step 105 settings-file tolerance - a per-loader difference from tilemap's whole-file reject, documented)",
+        "Gamepad buttons live in their own fixed mapping (never the keyboard override table - the numeric ranges overlap)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-16, full 430-line read): CLEAN - the snapshot ownership, the atomic override commit, the union helper and the mouse cadence all hold their documented contracts"
+      ],
+      "associated_tests": [
+        "hostile_data_test (inputEdges, actionMap, inputBindings, keyNames, keysAll, gamepadActions)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "2dcfd10f4929612f60c3bbe4d22c1f128245efcd",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"
