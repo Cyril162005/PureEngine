@@ -11030,6 +11030,23 @@ static bool checkComponentHelpers() {
     if (!assertFloatClose(pe::getHealth(e), 70.0f)) { std::cerr << "Damage failed\n"; return false; }
     pe::heal(e, 10.0f);
     if (!assertFloatClose(e.health, 80.0f)) { std::cerr << "Heal failed\n"; return false; }
+    // PE-AUTO-003.15: heal() must respect the health FLOOR its sibling
+    // setHealth() enforces (components.h:24) - heal(e, negative) may not
+    // drive health below 0, exactly as damage() never can (it routes
+    // through setHealth). The console heal command (main.cpp) parses any
+    // float, so the negative case is live-reachable. No maximum is
+    // asserted: no max-health concept exists anywhere in the engine.
+    pe::setHealth(e, 5.0f);
+    pe::heal(e, -10.0f);
+    if (!assertFloatClose(pe::getHealth(e), 0.0f)) {
+        std::cerr << "heal must respect the health floor (got "
+                  << pe::getHealth(e) << ", want 0)\n";
+        return false;
+    }
+    if (pe::isAlive(e)) {
+        std::cerr << "heal-floor: health 0 must not report alive\n";
+        return false;
+    }
     pe::setTag(e, "boss");
     if (!pe::hasTag(e, "boss") || pe::getTag(e) != "boss") { std::cerr << "Tag failed\n"; return false; }
     pe::clearTag(e);

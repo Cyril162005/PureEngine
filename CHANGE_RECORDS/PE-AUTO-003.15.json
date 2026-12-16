@@ -1,0 +1,79 @@
+{
+  "id": "PE-AUTO-003.15",
+  "date_opened": "2026-12-15",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-CONT-001 Q5 slice: fix the heal() health-floor bypass in src/components.h - heal(e, negative) drives health BELOW 0, bypassing the floor its own sibling setHealth() enforces, while damage() (which routes through setHealth) can never do that. One-line contract repair + test-first pin + mutation proof. Also records the PE-CONT-001 audit verdicts for the queued boundaries read this session (engine_time.h CLEAN, camera.h CLEAN, components.h -> this defect) as FILE_MAP entries",
+  "authorization_ref": "PE-CONT-001 (owner goal, 2026-12-15): 'LOOP: 1 read ledger, verify git. 2 pick top task with file:line evidence. 3 register change record; run governance/preflight.ps1 write-intent. 4 test first. 5 smallest change. 6 build, full ctest, quote MESH-PIN LEDGER. 7 mutate each new assert; named assert must fail; restore from backup, verify SHA. ... 9 commit if build 0, ctest green, mutations caught, mentor approved. 10 update ledger, next task.' and 'SHAPE: additive, opt-in, no interface break, no consumer migration, one subsystem at a time, max 3 slices/day.'",
+  "target_files": [
+    "src/components.h",
+    "tests/hostile_data_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.15.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "governing_documents": [
+    "src/components.h:23-28 (the health helpers: setHealth clamps at 0, damage routes through setHealth, heal does not)",
+    "src/components.h:3-7 (the header contract: optional opt-in helpers, defaults documented)",
+    "FILE_MAP.json entry tests/hostile_data_test.cpp (PARTIAL; checkComponentHelpers)",
+    "AGENTS.md (build and verification; no unverified claims)"
+  ],
+  "existing_behaviour": "src/components.h:28 - inline void heal(Entity& e, float amt) { e.health += amt; } adds the amount DIRECTLY to health with no clamp. Its sibling setHealth (:24) clamps at 0 (hp < 0 -> 0) and damage (:27) routes through setHealth, so damage() can never produce a negative health. heal() CAN: heal(e, -10.0f) on health 5.0 leaves -5.0 - a state outside the engine's own health convention ([0, infinity), no maximum documented) that no other path can reach. LIVE-REACHABLE: the console heal command (src/main.cpp:1483) parses ANY float via parseAmount and calls pe::heal directly, so 'heal -10' at the console on a low-health entity produces the negative state. The existing pin (hostile_data_test checkComponentHelpers) only heals with a positive amount, so the bypass was never observed.",
+  "intended_behaviour": "heal() routes through setHealth like its sibling damage() does: inline void heal(Entity& e, float amt) { setHealth(e, e.health + amt); } - the floor clamp (health < 0 -> 0) now applies to every health write. NO upper clamp is added (no maximum-health concept exists anywhere in the engine - adding one would be new policy, out of scope). No signature changes, no consumer migration, no CMake change. The console heal command's own echo (main.cpp:1486-1488) reports the clamped value.",
+  "dependencies": [
+    "entity.h (Entity.health - unchanged)"
+  ],
+  "compatibility_risks": [
+    "The ONLY observable change is on the heal-with-negative-amount path, whose previous result (negative health) violated the boundary's own clamp convention. Every existing caller (the console heal command, the positive-amount test) is unaffected on the success path.",
+    "No upper clamp added: heal can still push health arbitrarily high - that is the pre-existing, documented-by-absence policy and is NOT changed by this slice.",
+    "The test-first sequence: the new assert is written FIRST and must FAIL against the current code (health -5.0 != 0.0), then the one-line fix makes it pass - so the failing-before evidence is a real runtime assert, not a source pin."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; quote the MESH-PIN LEDGER line",
+    "TEST-FIRST evidence: with the new assert in place and BEFORE the fix, the build succeeds but the run must FAIL with the named message (heal must respect the health floor)",
+    "MUTATION PROOF: back up src/components.h outside the repo with its SHA-256; revert the fix (restore e.health += amt); rebuild; the named assert must FAIL; restore from the backup; BUMP THE MTIME (the stale-mtime trap); rebuild and confirm the recompile in the log; verify the SHA-256 equals the recorded value; git --no-pager diff --stat -- src/ shows only the intended fix",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Restore src/components.h from the out-of-repo backup and remove the new assert; no other file depends on the change.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/components.h",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.15.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "TEST-FIRST: with the new assert in place and BEFORE the fix -> build exit 0, run FAILED exit 1 with 'heal must respect the health floor (got -5, want 0)' (the runtime failing-before evidence)",
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 after the fix -> BUILD_EXIT=0; run -> 'hostile_data_test: PASS', HDT_EXIT=0; MESH-PIN LEDGER quoted: EXECUTED=10 SKIPPED=1 (P-COMMIT stub) chain=1 coll=1 reload=1 dup=1 assign=1 reject=1 shrink=1 startup=1 conflict=1 path=1 commit=STUB",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (65.67 s)",
+      "MUTATION M-1 (revert the fix to e.health += amt): rebuild -> run FAILED exit 1 with the same named assert 'heal must respect the health floor (got -5, want 0)'",
+      "restore from the out-of-repo backup (C:/Users/Cyril/AppData/Local/Temp/opencode/pe_003_15_backup/components.h.bak) -> SHA-256 81A8FA123E66097994CC9AFD3BE3094196D2294824BA024F60F33AD7270F7FF4 MATCH; mtime BUMPED (the stale-mtime trap); rebuild confirmed the TU recompile in the log (hostile_data_test.cpp, which includes components.h at its line 9); run -> PASS again",
+      "git --no-pager diff --stat -- src/ -> only src/components.h | 2 +- (the intended one-line fix); git --no-pager diff --check -> exit 0",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)"
+    ],
+    "results": [
+      "THE DEFECT: heal() (src/components.h:28) added the amount directly, bypassing the 0 floor its sibling setHealth (:24) enforces and that damage (:27) inherits by routing through setHealth - heal(e, -10) on health 5 left -5, a state no other path can reach. LIVE-REACHABLE: the console heal command (main.cpp:1483) parses any float via parseAmount (the same parser the damage command uses) and calls pe::heal directly, so 'heal -10' at the console produced the negative state. The existing pin only healed with +10, so the bypass was never observed.",
+      "THE FIX (one line): heal now routes through setHealth(e, e.health + amt), applying the same floor to every health write. NO upper clamp was added - grep confirms no max-health policy exists anywhere in the engine (no maxHealth/MAX_HEALTH), so an upper clamp would be new policy; the record states this explicitly so the absence is a decision, not an oversight.",
+      "MUTATION PROOF: M-1 reverted the fix and the NAMED assert failed ('heal must respect the health floor (got -5, want 0)', exit 1); the restore was verified by SHA-256 equality, the mtime was bumped, the TU recompile was CONFIRMED in the build log, and the suite passed again - no vacuous test.",
+      "MENTOR VERDICT: the reviewer subagent FAILED to deliver a verdict (it started a build instead of reviewing; its stray build was waited out and it left no stale processes), so the objective's fallback was used - the diff was re-read from disk as a stranger with the full checklist: (1) no other helper writes .health directly (the only direct writes outside components.h/entity.h are data-driven LOAD paths: prefab.h:68, prefab_persist.cpp:126, scene_persist.cpp:325/:394 - unchanged, noted below); (2) entity.h documents no health range the floor contradicts (just 'float health = 100.0f'); (3) the only heal caller is the console command, whose echo reports the clamped value - no caller depends on unclamped heal; (4) the isAlive follow-up assert is correct (health 0 -> isAlive false per components.h:26). VERDICT: APPROVE, with one scope note recorded under remaining_risks.",
+      "V1 PROGRESS: FILE_MAP entries with audit verdicts were added for the three queued boundaries read this session - engine_time.h CLEAN (103 lines), camera.h CLEAN (335 lines, with the perspective-picking limitation recorded as a note: the only perspective window main.cpp:2326-2346 contains no picking call; a perspective-correct pick needs a full MVP unprojection, queued as an owner proposal), components.h VERIFIED-with-fix. This advances the V1 target 'every src header has FILE_MAP entry + verdict'."
+    ],
+    "failures": [
+      "The first record registration was refused by the gate (CURRENT_STATE.md HEAD stale after the 75f3bc6 commit) - the pointer was updated and registration retried; the gate working as designed.",
+      "The first write-intent for src/components.h was refused with 'knowledge_status UNKNOWN - document the file first' - the file was already fully read (44 lines); FILE_MAP entries for the three audited headers were added before the edit, exactly the PE-GOV-001 loop.",
+      "The mentor subagent did not deliver a verdict (it launched a build instead of reviewing). The stray build was waited out (no stale processes remain) and the objective's fallback (stranger re-read from disk) was executed with the same checklist. No review shortcut was taken: every checklist item was verified from disk."
+    ],
+    "git_checkpoint": "75f3bc64a14d5d9c2f737431deb83bdeaaf1c757 (base; the slice commit is on top of it)",
+    "remaining_risks": [
+      "The health FLOOR is a helper-layer convention (components.h's own contract). The data-driven LOAD paths (prefab.h:68, prefab_persist.cpp:126, scene_persist.cpp:325/:394) write .health directly from authored files and do not pass through the helper, so an authored file could still carry a negative health value - pre-existing, unchanged by this slice, and fixable only by deciding whether the floor belongs at the load boundary (queued as an owner decision if it ever matters).",
+      "No upper clamp: heal can still push health arbitrarily high - the documented-by-absence policy, unchanged."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

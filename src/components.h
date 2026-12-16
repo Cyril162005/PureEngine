@@ -25,7 +25,7 @@ inline void setHealth(Entity& e, float hp) { e.health = hp < 0.0f ? 0.0f : hp; }
 inline float getHealth(const Entity& e) { return e.health; }
 inline bool isAlive(const Entity& e) { return e.health > 0.0f; }
 inline void damage(Entity& e, float amt) { setHealth(e, e.health - amt); }
-inline void heal(Entity& e, float amt) { e.health += amt; }
+inline void heal(Entity& e, float amt) { setHealth(e, e.health + amt); }
 
 // Timer helpers (Entity.timer, generic countdown)
 inline void setTimer(Entity& e, float t) { e.timer = t; }

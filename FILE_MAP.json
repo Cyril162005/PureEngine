@@ -270,6 +270,85 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/camera.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: the camera boundary, Step 15)",
+        "src/camera.h:1-43 (the boundary header: state, movement, and BOTH matrices own here; no GLFW)",
+        "src/camera.h:283-298 (the coordinate contract: top-left y-down pixels <-> center y-up world units; screenToWorldUi ignores the camera, screenToWorld adds it)"
+      ],
+      "architectural_area": "engine/camera",
+      "purpose": "Camera boundary: the 2D ortho position + both matrices (lookAt view, ortho projection), WASD-in move, follow/followLerp, aspect-correct onResize, the Step 125/126 pure screen<->world conversion cores, and the opt-in Step 193/196/229 3D perspective mode (separate eye/target/up fields, no aliasing with the 2D position)",
+      "dependencies": [
+        "math/vec3.h",
+        "math/mat4.h"
+      ],
+      "invariants": [
+        "Header-only, no camera.cpp, no CMakeLists.txt change",
+        "No GLFW: movement and 3D view fields arrive as plain data",
+        "onResize guards zero/negative sizes (no-op) and keeps halfHeight locked at 4.5 while halfWidth scales with aspect; the stored half-extents are what the conversion helpers read",
+        "followLerp clamps the blend to [0,1]",
+        "orbitEye orbits on the XZ plane with the XZ-only radius and guards the degenerate on-axis case",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-15, full 335-line read): CLEAN. NOTE (recorded, deliberately not implemented): screenToWorld/worldToScreen are the 2D-ORTHO inverses by documented contract (camera.h:296-298, :312-314); in the opt-in perspective mode they would be wrong, but the only perspective window (the debug3d block, main.cpp:2326 setPerspective -> :2346 setOrthographicMode) contains no picking call, so no live caller can reach the gap. A perspective-correct pick needs a full MVP unprojection - a new math capability, queued as an owner proposal, not a slice"
+      ],
+      "associated_tests": [
+        "hostile_data_test (screenToWorldOk, worldToScreenOk, followLerpOk)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "75f3bc64a14d5d9c2f737431deb83bdeaaf1c757",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/components.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: lightweight component helpers boundary, Step 103)",
+        "src/components.h:1-11 (the header contract: optional free-function helpers over the plain-struct Entity fields; NOT ECS - no archetype storage, no mandatory components, no query language)",
+        "src/components.h:23-28 (the health helpers: setHealth clamps at the 0 floor, damage routes through setHealth)"
+      ],
+      "architectural_area": "engine/components",
+      "purpose": "Lightweight opt-in sugar over the Entity's plain fields (Velocity, Health, Tag, Timer) - free functions, no state, no scheduler; the games may ignore every helper",
+      "dependencies": [
+        "entity.h",
+        "math/vec3.h"
+      ],
+      "invariants": [
+        "Header-only, no components.cpp, no CMakeLists.txt change",
+        "Health has a 0 FLOOR (setHealth clamps hp < 0 to 0) and NO maximum (no max-health concept exists anywhere in the engine); every health write must keep that floor",
+        "tickTimer clamps the timer at 0 from below; timerDone is <= 0",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-15, full 44-line read): one DEFECT found - heal() (components.h:28) adds the amount directly, bypassing the setHealth floor, so heal(e, -10) on health 5 leaves -5 (a state damage() can never produce); live-reachable through the console heal command (main.cpp:1483, parseAmount accepts negatives). Fixed under PE-AUTO-003.15"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkComponentHelpers)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "75f3bc64a14d5d9c2f737431deb83bdeaaf1c757",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/engine_time.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: timing boundary, Step 17/281)",
+        "src/engine_time.h:1-46 (the boundary header: the frame-time mechanism ONLY; gameplay time meaning stays in main.cpp; the sampling-position invariant)"
+      ],
+      "architectural_area": "engine/time",
+      "purpose": "The frame-time mechanism: the previous-frame timestamp (the only state), start() seeding glfwGetTime once before the loop, tick() (read, subtract, advance, clamp <= 0.1 s, narrow to float) and the Step 92 opt-in timeScale/paused scaledTick()",
+      "dependencies": [
+        "GLFW (glfwGetTime only - exclusive to this file)"
+      ],
+      "invariants": [
+        "Header-only, no engine_time.cpp, no CMakeLists.txt change",
+        "glfwGetTime is exclusive to this file - no other boundary touches the clock",
+        "tick() advances the stored timestamp EVERY call (the next frame measures against this one) and clamps the delta to at most 0.1 s (std::min) so debugger pauses and window drags cannot destabilize the simulation",
+        "scaledTick() advances the SAME state (it calls tick()) and returns 0 while paused - wall time stays available through tick()",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-15, full 103-line read): CLEAN. The arithmetic order, the clamp, the negative-scale clamp in setTimeScale, and the pause semantics all match the documented contracts"
+      ],
+      "associated_tests": [
+        "hostile_data_test (timeScaleOk, fixedStepOk)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "75f3bc64a14d5d9c2f737431deb83bdeaaf1c757",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"
