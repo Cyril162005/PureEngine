@@ -527,6 +527,10 @@ private:
         };
         std::vector<BatchGroup> groups;
         groups.reserve(8);
+        // PE-AUTO-003.16: this call is one world pass - the drawn-entity
+        // count is per-pass, and the frame counter advances once here.
+        ++frameCount;
+        drawnEntityCount = 0;
 
         for (size_t k = 0; k < drawOrder.size(); ++k) {
             const Entity& entity = entities[drawOrder[k]];
@@ -562,6 +566,7 @@ private:
                 groups.push_back({slot, tex, {}});
             }
             groups.back().indices.push_back(k);
+            ++drawnEntityCount;   // PE-AUTO-003.16: this entity WILL draw
         }
 
         // Per-entity draw info (MVP + color + world pos for lighting) — built during batch construction.
@@ -774,6 +779,16 @@ public:
     // Step 362: scene-owned mesh id reservation
     int sceneMeshIdBase_ = 0;
     int sceneMeshIdCount_ = 0;
+
+    // PE-AUTO-003.16: the RENDERING OBSERVABLE - the draw path measures
+    // itself. frameCount advances once per world pass (both drawWorld
+    // overloads funnel into drawWorldInternal, exactly once per frame);
+    // drawnEntityCount is reset at the top of each pass and counts the
+    // entities that PASSED the draw-skip rules (alive, meshId == 0) - the
+    // same rules the pixel output follows. Read-only alongside the draw:
+    // no GL calls, nothing in the draw path reads them back.
+    unsigned long long frameCount = 0;
+    unsigned long long drawnEntityCount = 0;
 
     void registerMesh(int meshId, std::vector<float> vertices) {
         // Step 362: refuse scene-owned ids before any insertion/allocation
@@ -1261,6 +1276,16 @@ public:
     //             the checker) with no crash and no texture-0 bind; the
     //             caller may assume no state corruption from an unload.
     int textureCount() const { return static_cast<int>(entityTextures.size()); }
+
+    // --- Rendering-observable accessors (PE-AUTO-003.16, thin, additive)
+    // ---: how many world passes this renderer has executed, and how many
+    // entities the LAST pass actually drew (after the documented skip
+    // rules: dead entities and meshId != 0 entities draw nothing). These
+    // make "the game rendered" a MEASURED claim - launch is not render.
+    // They read two plain integers; they make no GL calls and change no
+    // state.
+    unsigned long long framesDrawn() const { return frameCount; }
+    unsigned long long entitiesDrawnLastFrame() const { return drawnEntityCount; }
 
     // --- Teardown-proof accessor (thin, additive) ---
     // The TEARDOWN contract above says destroyAll "deletes every owned GL

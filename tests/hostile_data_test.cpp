@@ -10509,6 +10509,48 @@ static bool checkDraw2DContract() {
         }
         if (!allBlack) { std::cerr << "draw2d: the lit pass with zero ambient and no lights must render the entity black (the lighting math must differ from the unlit path)\n"; ok = false; }
     }
+    // PIN 9 (PE-AUTO-003.16): the RENDERING OBSERVABLE - the renderer
+    // measures its own world pass. framesDrawn() increments by exactly 1
+    // per drawWorld call, and entitiesDrawnLastFrame() counts exactly the
+    // entities that PASSED the draw-skip rules (alive, meshId == 0) - a
+    // dead entity and a meshId entity in the same list must be SKIPPED by
+    // the count, not just visually. This is the measured rendering claim
+    // the goal asks for (launch is not render): the draw PATH executed
+    // with the documented rules and quantified what it drew.
+    {
+        clear();
+        pe::Entity a(pe::Vec3(0.5f, 0.5f, 0.0f), 0.0f, pe::Vec3(1,1,1), pe::Vec3(0.5f,0.5f,0.0f), 0);
+        pe::Entity b(pe::Vec3(-1.0f, 0.5f, 0.0f), 0.0f, pe::Vec3(1,1,1), pe::Vec3(0.5f,0.5f,0.0f), 0);
+        pe::Entity c(pe::Vec3(1.0f, -0.5f, 0.0f), 0.0f, pe::Vec3(1,1,1), pe::Vec3(0.5f,0.5f,0.0f), 0);
+        pe::Entity dead = a; dead.alive = false; dead.position = pe::Vec3(-2.0f, 1.0f, 0.0f);
+        pe::Entity mesh = a; mesh.meshId = 3; mesh.position = pe::Vec3(2.0f, 1.0f, 0.0f);
+        std::vector<pe::Entity> ents = {a, b, c, dead, mesh};
+        std::vector<char> coll = {0, 0, 0, 0, 0};
+        const unsigned long long before = r.framesDrawn();
+        r.drawWorld(proj, view, ents, coll);
+        if (r.framesDrawn() != before + 1) {
+            std::cerr << "draw2d: framesDrawn must advance by exactly 1 per drawWorld call (before "
+                      << before << ", after " << r.framesDrawn() << ")\n";
+            ok = false;
+        }
+        if (r.entitiesDrawnLastFrame() != 3) {
+            std::cerr << "draw2d: entitiesDrawnLastFrame must count exactly the DRAWN entities (got "
+                      << r.entitiesDrawnLastFrame() << ", want 3 - the dead and meshId entities are skipped)\n";
+            ok = false;
+        }
+        // An EMPTY world pass still advances the frame counter and reports
+        // a drawn count of 0.
+        std::vector<pe::Entity> none;
+        std::vector<char> noColl;
+        const unsigned long long before2 = r.framesDrawn();
+        r.drawWorld(proj, view, none, noColl);
+        if (r.framesDrawn() != before2 + 1 || r.entitiesDrawnLastFrame() != 0) {
+            std::cerr << "draw2d: an empty world pass must advance frames by 1 and draw 0 entities (got frame "
+                      << r.framesDrawn() << " (want " << before2 + 1 << "), drawn "
+                      << r.entitiesDrawnLastFrame() << ")\n";
+            ok = false;
+        }
+    }
     glfwDestroyWindow(w);
     glfwTerminate();
     return ok;

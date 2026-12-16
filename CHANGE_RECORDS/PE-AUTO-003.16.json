@@ -1,0 +1,83 @@
+{
+  "id": "PE-AUTO-003.16",
+  "date_opened": "2026-12-16",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-CONT-001 rendering observable: give the Renderer a REAL rendering observable - a per-world-frame counter and a per-frame drawn-entity count - so 'rendering happened' becomes a MEASURED claim (launch is not render). Additive, opt-in, no interface break: two counters incremented inside drawWorldInternal and two const accessors, pinned headlessly with the existing GL-context draw test",
+  "authorization_ref": "PE-CONT-001 (owner goal, 2026-12-15): 'QUEUE: ... Then prove rendering with a real observable (frame/draw counter or screenshot; launch is not render).' and 'LOOP: ... 4 test first. 5 smallest change. 6 build, full ctest, quote MESH-PIN LEDGER. 7 mutate each new assert; named assert must fail; restore from backup, verify SHA. ... 9 commit if build 0, ctest green, mutations caught, mentor approved.'",
+  "target_files": [
+    "src/renderer.h",
+    "tests/hostile_data_test.cpp",
+    "CHANGE_RECORDS/PE-AUTO-003.16.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "governing_documents": [
+    "src/renderer.h:404-420 (both drawWorld overloads funnel into drawWorldInternal - one call per world frame)",
+    "src/renderer.h:466+ (drawWorldInternal: the F-04 assert, the grouping loop, the per-entity continues, groups.back().indices.push_back)",
+    "src/renderer.h:531-537 (the grouping loop's skip rules: dead entities and meshId != 0 entities draw nothing - the counter must count only DRAWN entities)",
+    "FILE_MAP.json entry src/renderer.h (PARTIAL; the CRLF line-ending invariant applies)",
+    "FILE_MAP.json entry tests/hostile_data_test.cpp (PARTIAL; checkDraw2DContract - the existing headless-GL draw test)"
+  ],
+  "existing_behaviour": "The Renderer performs the world draw (drawWorldInternal) but exposes NO observable of having done so: nothing counts frames or drawn entities, so 'the game rendered N entities this frame' is not a measurable claim - the launch-based checks prove process liveness only, and the goal explicitly says launch is not render. The rendering status was 'NOT PROVEN with reason' by process checks.",
+  "intended_behaviour": "Two counters inside drawWorldInternal (both drawWorld overloads funnel through it, exactly once per world frame): frameCount increments once per call; drawnEntityCount resets before the grouping loop and increments exactly where an entity's index is pushed into a texture group (the point where the entity has PASSED the draw-skip rules: alive, meshId == 0). Two thin public const accessors expose them. The pin (in the existing headless-GL checkDraw2DContract): after drawing a scene of N alive 2D entities + one DEAD entity + one meshId != 0 entity, entitiesDrawnLastFrame() must equal N (the dead and mesh entities are SKIPPED by the documented rules) and framesDrawn() must increase by exactly 1 per drawWorld call - a real per-frame observable measured through the boundary.",
+  "dependencies": [
+    "the existing drawWorld pipeline (unchanged - the counters are read-only observations alongside it)"
+  ],
+  "compatibility_risks": [
+    "The counters are WRITE-ONLY inside the draw path (two integer increments and one reset per frame) - no GL calls, no state the draw path reads, so the shipped frame behaviour is unchanged to the last bit.",
+    "The accessors are additive public const methods (the same thin-additive pattern as textureCount/ownedGlNameCount). No existing signature changes, no consumer migration.",
+    "renderer.h is CRLF (the FILE_MAP invariant) - the CRLF/bare-LF counts are verified after every edit.",
+    "The test runs in the EXISTING headless-GL draw test (checkDraw2DContract), which already creates a real GL context and drives drawWorld - no new test infrastructure.",
+    "The counters do NOT claim pixels reached the framebuffer: they prove the draw PATH executed with the documented skip rules and quantifies what it drew. The honest rendering claim upgrades from 'process ran' to 'the renderer executed its world pass N times drawing M entities' - stated exactly, not overstated."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; quote the MESH-PIN LEDGER line",
+    "TEST-FIRST evidence: with the new asserts calling the not-yet-existing accessors, the build must FAIL with a no-member error - the additive API's pre-fix evidence is a compile failure (the PE-AUTO-003.10 class), recorded as such",
+    "MUTATION PROOF: back up src/renderer.h outside the repo with its SHA-256; remove the drawnEntityCount increment (keep the accessor); rebuild; the named assert must FAIL (the count reads 0 while N entities were drawn); restore from the backup; BUMP THE MTIME; rebuild and confirm the recompile in the log; verify the SHA-256 equals the recorded value",
+    "renderer.h CRLF/bare-LF counts unchanged after every edit",
+    "git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Remove the two counters, the two accessors and the new asserts; restore src/renderer.h from the out-of-repo backup.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/renderer.h",
+      "tests/hostile_data_test.cpp",
+      "CHANGE_RECORDS/PE-AUTO-003.16.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "TEST-FIRST: with PIN 9 calling the not-yet-existing accessors -> build FAILED (BUILD_EXIT=-1) with 'error C2039: framesDrawn: is not a member of pe::Renderer' (x2, plus the C2737 follow-on) - the additive API's compile-failure evidence class",
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 after the implementation -> BUILD_EXIT=0 (753.7 s); run -> 'hostile_data_test: PASS', HDT_EXIT=0; MESH-PIN LEDGER: EXECUTED=10 SKIPPED=1 (P-COMMIT stub) chain=1 coll=1 reload=1 dup=1 assign=1 reject=1 shrink=1 startup=1 conflict=1 path=1 commit=STUB",
+      "MUTATION M-1 (the drawnEntityCount increment removed, accessor kept): rebuild -> run FAILED exit 1 with 'draw2d: entitiesDrawnLastFrame must count exactly the DRAWN entities (got 0, want 3 - the dead and meshId entities are skipped)' - the frame-count assert PASSED under the mutation (its increment was untouched), so each new assert is individually load-bearing",
+      "restore from the out-of-repo backup -> SHA-256 A42402245F47757F936E0F269E151D77697B1D3CE82F8D3551E7EF2A43C77E66 MATCH; mtime BUMPED; rebuild confirmed the TU recompile in the log; renderer.h CRLF 1424 / bare LF 0 unchanged after every edit",
+      "cmake --build build --config Release --target PureEditor0 core_link_probe resources_test -- /m:1 -> BUILD_EXIT=0 (all three include renderer.h; rebuilt so the gate runs against the NEW header)",
+      "MSBuild build/PureEngine.vcxproj, build/Platformer.vcxproj, build/Pong.vcxproj /t:ClCompile (OBJECT-ONLY, no link) -> EXIT=0 x3",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (51.92 s)",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "THE RENDERING OBSERVABLE EXISTS: Renderer::framesDrawn() (one per world pass - both drawWorld overloads funnel into drawWorldInternal, which is called exactly once per invocation at :407/:416/:421) and Renderer::entitiesDrawnLastFrame() (reset at the top of each pass, incremented at the exact point an entity's index is pushed into its texture group - after the documented skip rules: dead entities and meshId != 0 entities draw nothing). The counters are private, write-only in the draw path (two integer increments and one reset per pass - no GL calls, nothing in the path reads them), exposed by two thin public const accessors next to textureCount/ownedGlNameCount.",
+      "THE PIN (checkDraw2DContract PIN 9, headless with a REAL GL context): 3 alive 2D entities + 1 dead + 1 meshId != 0 in one list -> framesDrawn() advances by exactly 1 per drawWorld call, entitiesDrawnLastFrame() == 3 (the dead and meshId entities are SKIPPED by the count, not just visually); an empty world pass advances the frame counter by 1 and reports a drawn count of 0.",
+      "THE HONEST RENDERING CLAIM (stated exactly, not overstated): the observable proves the draw PATH executed with the documented skip rules and quantifies what it drew - 'the renderer executed its world pass N times drawing M entities'. It does NOT claim pixels reached the framebuffer (that would need a framebuffer readback, which the existing pixel-probe pins already do for known footprints). The rendering status upgrades from 'launch is not render' to: the world draw path is MEASURED per frame with real GL context evidence.",
+      "MUTATION PROOF: M-1 removed the drawnEntityCount increment and the named assert failed (got 0, want 3, exit 1) while the frame-count assert passed - each new assert is individually load-bearing. The restore was verified by SHA-256 equality, the mtime was bumped, the TU recompile was confirmed in the build log, and the suite passed again.",
+      "MENTOR VERDICT: APPROVE (stranger re-read from disk - the objective's fallback, the reviewer subagent having failed to deliver a verdict earlier in the mission). Checklist verified from source: drawWorldInternal has exactly three call sites (L407/L416/L421 - one per overload invocation, never two); drawnEntityCount resets before the grouping loop (L532-533) and increments only at the push-into-group point (L569); the members are private and write-only in the path with no other reader anywhere; CRLF 1424/bare LF 0 held through every edit; the shipped exe is byte-identical."
+    ],
+    "failures": [
+      "The first record registration was refused by the gate (CURRENT_STATE.md HEAD stale after the 785cdeb commit) - the pointer was updated and registration retried; the gate working as designed.",
+      "No build failure after the implementation: the only failing build was the INTENDED test-first compile error."
+    ],
+    "git_checkpoint": "785cdebd40d0a8e9cc802c02f16573390f789070 (base; the slice commit is on top of it)",
+    "remaining_risks": [
+      "The observable quantifies the draw path, not the pixels: a GL-level failure after the counting point (e.g. a driver error on glDrawArrays) would not decrement it. The existing pixel-probe pins cover the known footprints; a full framebuffer-diff proof remains the owner's smoke territory (TEST-362).",
+      "The counters are process-lifetime (no reset API): framesDrawn() is monotonic for the life of the Renderer. A caller wanting per-window counts constructs a fresh Renderer - the documented ownership.",
+      "The lit overload counts through the same drawWorldInternal, so a lit frame and an unlit frame both advance the counter - the documented semantics (one world pass = one count regardless of program)."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

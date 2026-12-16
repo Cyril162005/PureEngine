@@ -287,9 +287,22 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     renderer's scene-owned registry — a correct reset needs renderer
     coordination, queued owner proposal), input.h CLEAN**, plus the earlier
     engine_time.h CLEAN, camera.h CLEAN, components.h (1 defect, fixed
-    under PE-AUTO-003.15). **NEXT per the objective: prove rendering with
-    a real observable** (frame/draw counter or screenshot; launch is not
-    render), then the top evidence-backed integration gap.
+    under PE-AUTO-003.15).
+  - **RENDERING OBSERVABLE (PE-CONT-001, 2026-12-16, DONE)** the draw path
+    now MEASURES itself (PE-AUTO-003.16): Renderer::framesDrawn() advances
+    once per world pass (both drawWorld overloads funnel into
+    drawWorldInternal, exactly once per invocation) and
+    entitiesDrawnLastFrame() counts exactly the entities that passed the
+    draw-skip rules (dead and meshId != 0 skipped). Pinned headlessly with
+    a real GL context (checkDraw2DContract PIN 9: 3 of 5 drawn, empty pass
+    = frame +1/drawn 0); test-first (the compile error C2039 was the
+    pre-fix evidence); mutation M-1 caught (got 0, want 3) and restored
+    with SHA equality + mtime bump + recompile confirmed; ctest 12/12;
+    mentor APPROVE (stranger re-read: drawWorldInternal has exactly three
+    call sites, one per overload invocation). The honest rendering claim
+    upgrades from 'launch is not render' to: the world draw path is
+    MEASURED per frame — stated exactly, not overstated (pixels-to-
+    framebuffer remains the owner's smoke territory).
 
 ## PE-AUTO-002 mission clock (closed)
 
@@ -313,10 +326,10 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `2dcfd10f4929612f60c3bbe4d22c1f128245efcd` (PE-AUTO-003.15:
-  heal() respects the health floor — local commit, NOT pushed)
+- **HEAD**: `785cdebd40d0a8e9cc802c02f16573390f789070` (PE-CONT-001: the
+  audit queue complete — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 22 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 23 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -324,8 +337,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   `450eadb`, the handoff `9799bf2`, PE-AUTO-003.11 `06d04c4`,
   PE-AUTO-003.12 `03476f7`, PE-AUTO-003.13 `c5ed05c`,
   PE-AUTO-003.14 `a36b92b`, the Q5 close `75f3bc6`,
-  PE-AUTO-003.15 `2dcfd10`, and the earlier local commits — all unpushed;
-  push remains owner-held)
+  PE-AUTO-003.15 `2dcfd10`, the audit close `785cdeb`, and the earlier
+  local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left
