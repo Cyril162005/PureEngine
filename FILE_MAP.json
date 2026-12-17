@@ -583,6 +583,60 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/entity.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: entity.h core data boundary, Step 7; the plain-struct-not-ECS ruling)",
+        "src/entity.h:1-22 (the boundary header: one game object as plain DATA; the ECS kill criterion)",
+        "src/entity.h:128-148 (the hierarchy link contract: attachment only, parentIndex is an INDEX, invalid after erase/reorder, the engine never follows it implicitly)",
+        "src/entity.h:191-197 (the alive contract: logically removed - rendering/collision/physics/chase skip it, kills never erase)"
+      ],
+      "architectural_area": "engine/entity",
+      "purpose": "The core game-object data type: a plain struct (position/rotation/scale/halfExtents, draw depth, opaque roleId, animation state, physics fields mass/restitution/friction, isStatic/isKinematic, the controller fields, tint, health/timer/tag, meshId/meshRef, parentIndex, alive) plus modelMatrix() and the Step-65 opt-in hierarchy functions",
+      "dependencies": [
+        "math/vec3.h",
+        "math/mat4.h",
+        "animation.h (AnimationState - data only)"
+      ],
+      "invariants": [
+        "Header-only, no entity.cpp, no CMakeLists.txt change",
+        "Plain struct, NOT ECS (the Step 7/103 ruling): entities are data in a contiguous container; no registry, no component pools, no scheduler",
+        "roleId is an OPAQUE int the engine never interprets - filters compare caller-supplied values only",
+        "Every member is initialized in BOTH constructors - no garbage state possible",
+        "The half-extents convention: pre-scale, the 0.7071 square is the tightest box correct at EVERY rotation angle; Z is 0 (flat scene)",
+        "The hierarchy is OPT-IN and TRANSLATION-ONLY: parentIndex invalid after erase/reorder (re-establish required), setParent guards self-parenting and cycles, worldPosition's walk is bounded by entities.size()",
+        "meshRef (Step 362) is the ONLY serialized path for imported meshes; meshId is runtime-only",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 368-line read): CLEAN - the plain-struct contract, the constructor completeness, the opaque-role rule and the hierarchy guards all hold"
+      ],
+      "associated_tests": [
+        "hostile_data_test (the hierarchy/cycle/erase pins, worldPosition bounds, component defaults, spawnAfterKill, multiPersist)"
+      ],
+      "change_risk": "high",
+      "last_verified_revision": "0bce6827e87f33531e6c8713b766f5cc6eae55ce",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/gamestate.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: gamestate.h core state-logic boundary, Step 11)",
+        "src/gamestate.h:48-59 (the boundary ruling: stateless predicates here, every TRANSITION (with its side effects) stays in main.cpp)"
+      ],
+      "architectural_area": "engine/gamestate",
+      "purpose": "The game-state vocabulary: the six-state enum (MENU/PLAYING/PLAYING_ALT/PAUSED/GAME_OVER/WIN) plus three constexpr side-effect-free predicates (simulates, drawsWorld, clearColorFor)",
+      "dependencies": [],
+      "invariants": [
+        "Header-only, no gamestate.cpp, no CMakeLists.txt change",
+        "constexpr and side-effect-free: the boundary asks questions, it never answers them with side effects",
+        "enum class (scoped, no implicit int conversions); every transition is a one-line assignment in main.cpp with no hidden sub-flags",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 116-line read): CLEAN - the palette priority order (MENU purple > GAME_OVER red > WIN green > blue toggle > gameplay black) matches the documented contract"
+      ],
+      "associated_tests": [
+        "hostile_data_test (gateTableOk - the gate table pin)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "0bce6827e87f33531e6c8713b766f5cc6eae55ce",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"
