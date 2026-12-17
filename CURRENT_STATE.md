@@ -318,6 +318,19 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     integration defect (particle pipeline fully wired, tile flags resized
     at every rebuild, F-01 discipline correct, audio via named methods),
     and src/simulation.h got its FILE_MAP entry + CLEAN verdict.
+  - **V1 FILE_MAP BATCH (PE-CONT-001, 2026-12-17, DONE)** four more src
+    headers audited (full-file reads) and given FILE_MAP entries +
+    verdicts: **shader.h CLEAN** (the partial-state cleanup is correct on
+    every path), **gamepad.h CLEAN** (the 15-slot button array matches
+    GLFW_GAMEPAD_BUTTON_LAST; every poll failure yields zeroed state),
+    **lighting.h CLEAN** (the single MAX_LIGHTS constant is consistent
+    across the cap, the shader array and the upload loop), and
+    **tilemap.h CLEAN** (the 2026-12-14 Q5 verdict now has its entry; the
+    c1/r1 clamp perf note is recorded). Remaining unmapped src files:
+    audio.h (owner-reserved, audit deferred), entity.h, gamestate.h,
+    hostile_data.h, mesh3d*.h/cpp, noise.*, prefab*.h/cpp, seed.*, ui.h,
+    window*.h/cpp, window_guard.h, stb_impl.cpp, pe_core.cpp,
+    animation*.h.
 
 ## PE-AUTO-002 mission clock (closed)
 
@@ -341,10 +354,11 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `ec96200dd886ec64db2db4ad5b46f3f8264236d5` (PE-AUTO-003.16:
-  the renderer measures its own world pass — local commit, NOT pushed)
+- **HEAD**: `088dbdc70e554cf582b95e66746f7608d7fb1135` (PE-AUTO-003.17:
+  perf measured at the documented 2000-entity budget — local commit, NOT
+  pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 24 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 25 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -353,8 +367,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   PE-AUTO-003.12 `03476f7`, PE-AUTO-003.13 `c5ed05c`,
   PE-AUTO-003.14 `a36b92b`, the Q5 close `75f3bc6`,
   PE-AUTO-003.15 `2dcfd10`, the audit close `785cdeb`,
-  PE-AUTO-003.16 `ec96200`, and the earlier local commits — all unpushed;
-  push remains owner-held)
+  PE-AUTO-003.16 `ec96200`, PE-AUTO-003.17 `088dbdc`, and the earlier
+  local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

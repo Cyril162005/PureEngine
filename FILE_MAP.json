@@ -483,6 +483,106 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/shader.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: shader loading boundary, Step 77)",
+        "src/shader.h:1-23 (the boundary header: file-based GLSL, the 3-candidate probe, the failure contract - print to stderr, return 0, partial state never escapes)"
+      ],
+      "architectural_area": "engine/shader",
+      "purpose": "Shader file boundary: readShaderFile, compileShader (stderr + delete + 0 on failure), and loadShader (3-candidate probe of assets/shaders/, compile both stages, link with GL_LINK_STATUS, delete the baked shaders on both paths)",
+      "dependencies": [
+        "glad/gl.h"
+      ],
+      "invariants": [
+        "Header-only, no shader.cpp, no CMakeLists.txt change (bundles copy the GLSL assets)",
+        "Partial state never escapes: a failed second compile deletes the first shader (:115), a failed link deletes the program (:134), and the baked shaders are deleted on BOTH link paths (:126-127)",
+        "Callers pass BASE filenames; the probe is assets/shaders/, ../assets/shaders/, ../../assets/shaders/",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 142-line read): CLEAN - the cleanup discipline is correct on every path"
+      ],
+      "associated_tests": [
+        "hostile_data_test (the partial-init path exercises loadShader failures: checkPartialInitTeardown, teardownNamesOk)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "088dbdc70e554cf582b95e66746f7608d7fb1135",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/gamepad.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: gamepad snapshot boundary, Step 69)",
+        "src/gamepad.h:1-33 (the boundary header: snapshot polling on the pinned GLFW 3.3.x API, raw codes only (the C2 ruling), never crashes on any poll failure)"
+      ],
+      "architectural_area": "engine/input",
+      "purpose": "Gamepad snapshot foundation: GamepadState (15 buttons + 4 deadzoned axes), applyDeadzone, pollGamepad (every failure -> connected=false, zeroed), and the pure level/edge reads",
+      "dependencies": [
+        "GLFW (joystick/gamepad API - the keyboard path's own dependency)"
+      ],
+      "invariants": [
+        "Header-only, no gamepad.cpp, no CMakeLists.txt change, no new dependency",
+        "Raw GLFW_GAMEPAD_BUTTON_* codes flow through - no engine button enum, no remapping (the C2 ruling)",
+        "pollGamepad checks every return: absent joystick, missing mapping, out-of-range id, uninitialized GLFW all yield connected=false with zeroed state",
+        "gamepadButton is bounds-checked with NO connected gate (pollGamepad already zeroes absent pads; the gate would punish hand-built test states)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 120-line read): CLEAN - the 15-slot button array matches GLFW_GAMEPAD_BUTTON_LAST, the deadzone semantics are exactly as documented"
+      ],
+      "associated_tests": [
+        "hostile_data_test (gamepadActionsOk, gamepadButtonEdge reads via the isAction* overloads)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "088dbdc70e554cf582b95e66746f7608d7fb1135",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/lighting.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: 2D lighting state boundary, Step 79)",
+        "src/lighting.h:1-20 (the capacity contract: addLight silently ignores pushes beyond MAX_LIGHTS (4) - the same bound the shader uniform array and the renderer upload loop assume)"
+      ],
+      "architectural_area": "engine/lighting",
+      "purpose": "Plain-data 2D lighting state: one ambient term + a fixed-capacity point-light vector; no GL objects (the renderer's lit path reads this state and uploads uniforms)",
+      "dependencies": [
+        "math/vec3.h"
+      ],
+      "invariants": [
+        "Header-only, no lighting.cpp, no CMakeLists.txt change",
+        "MAX_LIGHTS = 4 is the ONE bound every consumer assumes (the uniform array size in lit.frag, the renderer upload loop, addLight's cap)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 66-line read): CLEAN - lightCount() can never exceed the cap because addLight is the only push"
+      ],
+      "associated_tests": [
+        "hostile_data_test (lightingCapOk)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "088dbdc70e554cf582b95e66746f7608d7fb1135",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/tilemap.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: tilemap load/convert/collide boundary, Step 63)",
+        "src/tilemap.h:1-33 (the boundary header: the tile conventions, the hostile_data-parsing discipline, header-only)",
+        "src/tilemap.h:314-357 (collideEntityWithTilemap: overlapped-cell-range scan, per-cell min-penetration push-out, tiles immovable, miss = (0,0,0))"
+      ],
+      "architectural_area": "engine/tilemap",
+      "purpose": "Tilemap foundation: Tile/Tilemap structs, the strict file loader (width/height/tileSize keys + row= lines, any malformation -> warning + empty map), the tile->entity converter for the existing drawWorld path, and entity-vs-solid-tile push-out",
+      "dependencies": [
+        "entity.h",
+        "collision.h (aabbOverlap for the cell tests)",
+        "math/vec3.h"
+      ],
+      "invariants": [
+        "Header-only, no tilemap.cpp, no CMakeLists.txt change",
+        "tileId == 0 means EMPTY: skipped by both tilemapToEntities and the collide scan; tiles[] is row-major, row 0 = TOP",
+        "Tile entities are DRAW data, never gameplay actors (never fed to chase/scan loops)",
+        "collideEntityWithTilemap moves ONLY the entity (tiles immovable); returns the first resolved cell's axis normal, or (0,0,0) on a miss (platformer landing detection reads it)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-14, full 358-line read): CLEAN - no defect meets the implementation bar. NOTE (recorded, deliberately not implemented): the c1/r1 clamps widen the scan to a full row/column when the entity lies entirely outside the grid; correctness holds (aabbOverlap rejects every scanned cell), so it is a perf shape with no failing test - reopens only on a measured breach (the Step-52/150 precedent)"
+      ],
+      "associated_tests": [
+        "hostile_data_test (tilemapValidOk, tilemapMalformedOk, tilemapCollideOk), tilemap_gen_test"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "088dbdc70e554cf582b95e66746f7608d7fb1135",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"
