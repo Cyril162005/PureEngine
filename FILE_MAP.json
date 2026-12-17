@@ -637,6 +637,84 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/hostile_data.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: hostile data definition data boundary, Step 28-39)",
+        "src/hostile_data.h:1-12 (the boundary header: data-driven hostile counts/positions/speeds/textures/win conditions without recompilation)",
+        "src/hostile_data.h:86-100 (the whole-file fallback: parsed values staged and committed only if the file parses fully; no-hostiles and not-found both fall back to the built-in defaults)"
+      ],
+      "architectural_area": "engine/hostile-data",
+      "purpose": "Data-driven hostile defaults: HostileDefinition/HostileDefaults (built-in defaults for 3 hostiles + difficulty rate/cap/win time), the strict float-list parser, the 3-candidate probe, and loadHostileDefaults (any malformation -> warning + built-in defaults)",
+      "dependencies": [
+        "entity.h (the spawn position type)"
+      ],
+      "invariants": [
+        "Header-only, no hostile_data.cpp, no CMakeLists.txt change",
+        "The whole-file fallback: parsed values are STAGED and committed only when the file parses fully - a malformed line anywhere discards the whole parse",
+        "A file with no hostile entries falls back to the built-in defaults (an empty hostile list is never loaded)",
+        "Numeric values parse strictly (no trailing junk, no empty tokens) but are NOT range-validated - owner-authored protected config, GIGO per the established discipline (a range check would be new policy)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 187-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (the valid/missing/malformed defaults checks)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "d384a3e1921bec7b4b5073bf5975e0ac20ff56f6",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/prefab.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: prefab/template boundary, Step 120)",
+        "src/prefab.h:1-18 (the boundary header: configuration fields ONLY - the runtime-state exclusion list; the parse discipline mirrors hostile_data.h; the Step 324 file-I/O split)"
+      ],
+      "architectural_area": "engine/prefab",
+      "purpose": "Data-driven entity configuration: a Prefab holding only configuration fields, and instantiatePrefab (a fresh Entity at a caller position with runtime state at defaults); the file-I/O half lives in prefab_persist.h/.cpp",
+      "dependencies": [
+        "entity.h",
+        "math/vec3.h",
+        "prefab_persist.h (the Step 324 split - included after the namespace close)"
+      ],
+      "invariants": [
+        "Header-only data + instantiate; the load contracts live in prefab_persist",
+        "A Prefab stores CONFIGURATION only - position/velocity/rotation/parentIndex/alive/timer are NOT stored (the caller supplies position at instantiate time)",
+        "instantiatePrefab copies every config field and sets alive = true; all runtime state stays at Entity defaults",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 88-line read): CLEAN - the instantiate list matches the struct fields 1:1 and the exclusion lists match"
+      ],
+      "associated_tests": [
+        "hostile_data_test (prefabMatrixOk, spawnAfterKillOk - the instantiate path)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "d384a3e1921bec7b4b5073bf5975e0ac20ff56f6",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/ui.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: HUD/UI boundary, Step 21)",
+        "src/ui.h:1-44 (the boundary header: the digit-only HUD, the B5-A ruling - ALL glyph GL stays in pe::Renderer, no retained-mode UI framework (the freeze ruling))"
+      ],
+      "architectural_area": "engine/ui",
+      "purpose": "The UI rendering boundary: the HUD layout constants, formatDecimal1 (the shared one-decimal rule), drawHud (the two-row sequence), and the minimal Button struct with pure hitTest/drawButton helpers - no GL owned here",
+      "dependencies": [
+        "renderer.h (the glyph path - used, never owned)",
+        "math/mat4.h"
+      ],
+      "invariants": [
+        "Header-only, no ui.cpp, no CMakeLists.txt change",
+        "NO GL resources: the boundary formats numbers and hands them to the renderer's glyph path (the B5-A ruling)",
+        "Screen-space contract: projection * model with NO VIEW - camera panning cannot move the HUD",
+        "The display GATE (when the HUD appears) is state meaning and stays in main.cpp - the UI never decides when",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 125-line read): CLEAN - the freeze ruling holds (a plain Button struct + pure helpers, no widget tree, no layout engine)"
+      ],
+      "associated_tests": [
+        "hostile_data_test (uiFormatOk / the HUD format pins)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "d384a3e1921bec7b4b5073bf5975e0ac20ff56f6",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"
