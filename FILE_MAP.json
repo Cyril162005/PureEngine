@@ -715,6 +715,146 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/window.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: window.h owns the shared window/GL bootstrap, Step 319)",
+        "src/window.h:1-26 (the boundary header: the ONE sequence every game repeated; the SUCCESS path hands the window AND the live GLFW session to the caller - the caller still owns the teardown order)"
+      ],
+      "architectural_area": "engine/window",
+      "purpose": "The shared window/GL bootstrap declaration: bootWindow (glfwInit, the 3.3 Core hints, create, context, glad) returning WindowBoot{window, ok}",
+      "dependencies": [
+        "GLFW (GLFW_INCLUDE_NONE discipline kept)",
+        "glad (the GL declarations)"
+      ],
+      "invariants": [
+        "Paired .h/.cpp - the callers link src/window.cpp (PureEngine, Pong, Platformer, hostile_data_test)",
+        "NOT a WindowGuard replacement: the SUCCESS path hands the live session to the caller; not an init orchestrator; no viewport logic",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 46-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkBootstrapContract - the Step 319 pins)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/window.cpp",
+      "governing_documents": [
+        "src/window.h:1-26 (the contract this body implements)",
+        "src/window.cpp:14-42 (bootWindow: every failure path cleans up INSIDE - window-create failure terminates GLFW, glad failure destroys the window AND terminates)"
+      ],
+      "architectural_area": "engine/window",
+      "purpose": "The bootWindow body: the one init sequence with inside-cleanup on every failure path",
+      "dependencies": [
+        "window.h",
+        "glad/gl.h"
+      ],
+      "invariants": [
+        "On any failure everything created so far is cleaned up INSIDE and ok=false comes back with the '<logTag>: <step> failed' stderr line; the exit codes stay caller-side",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 44-line read): CLEAN - no leak on any path"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkBootstrapContract)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/window_guard.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: window_guard.h owns the ordered init/shutdown failure-path guard, Step 190)",
+        "src/window_guard.h:1-39 (the boundary header: the RAII guard owns the GLFW session for the INIT SECTION only; release() for the success path; the GL call-site contract - renderer.destroyAll() must run BEFORE the guard's destruction)"
+      ],
+      "architectural_area": "engine/window",
+      "purpose": "The ordered-teardown RAII guard: a forgotten cleanup still happens on any early return; release() hands the window to the caller on success",
+      "dependencies": [
+        "GLFW (glfwDestroyWindow/glfwTerminate only)"
+      ],
+      "invariants": [
+        "Header-only, no window_guard.cpp, no CMakeLists.txt change",
+        "NO GL calls here at all; a null-window guard is a no-op; release() is idempotent; copy/assignment deleted",
+        "Opt-in, additive: games keep their existing teardown paths unchanged",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 76-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (guardTableOk / the window-guard pins)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/mesh3d.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: mesh3d.h owns the 3D debug mesh vertex data, Step 194/230/237)",
+        "src/mesh3d.h:1-32 (the boundary header: pure CPU-side vertex data in the EXACT 5-float layout the world shaders expect; no glTF, no index buffers, no materials)"
+      ],
+      "architectural_area": "engine/mesh",
+      "purpose": "The 3D debug mesh vertex-data builders: unitCubeVertices (36 verts) and pyramidVertices (18 verts), plus the include of the mesh3d_obj loader declarations (the Step 330 split)",
+      "dependencies": [
+        "math/vec3.h",
+        "mesh3d_obj.h (the loader declarations - standalone, no cycle)"
+      ],
+      "invariants": [
+        "Header-only pure data: no GL, no state, no I/O in this file (the loader lives in mesh3d_obj.cpp)",
+        "The vertex layout is 5 floats (pos xyz + uv st) - the same layout the world shaders already expect",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 108-line read): CLEAN - 36 cube vertices and 18 pyramid vertices as documented"
+      ],
+      "associated_tests": [
+        "hostile_data_test (the mesh vertex count/bounds/uv pins)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/mesh3d_obj.h",
+      "governing_documents": [
+        "src/mesh3d_obj.h:1-18 (the split contract: loadMeshFromObj moved verbatim from mesh3d.h; standalone - math/vec3.h only, no cycle; the contracts pinned by checkMeshLoad's exact asserts)"
+      ],
+      "architectural_area": "engine/mesh",
+      "purpose": "The OBJ triangle-soup loader declaration: 3-candidate probe, 1-based bounds-checked indexing, malformed warn+skip, per-face planar UVs (Step 245), out UNTOUCHED on failure, the triangles==0 reject",
+      "dependencies": [
+        "math/vec3.h"
+      ],
+      "invariants": [
+        "Standalone header (no GL, no engine includes beyond vec3) - no include cycle with mesh3d.h",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 32-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkMeshLoad - the 4-face fixture expands to 60 floats, UVs in [0,1])"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/mesh3d_obj.cpp",
+      "governing_documents": [
+        "src/mesh3d_obj.cpp:1-8 (the body contract: moved verbatim from mesh3d.h; the failure-not-cached and bounds-checking rules)",
+        "src/mesh3d_obj.cpp:32-106 (the parse loop: the slot-0 sentinel for 1-based indexing, the bounds-checked face expansion, the per-face planar UV scheme with the degenerate-span guard, out = std::move(parsed) on success only)"
+      ],
+      "architectural_area": "engine/mesh",
+      "purpose": "The loadMeshFromObj body: v/f-lines-only OBJ parsing into the 5-float vertex layout with the Step 245 per-face planar UVs",
+      "dependencies": [
+        "mesh3d_obj.h"
+      ],
+      "invariants": [
+        "out is UNTOUCHED on failure (built locally, moved on success only) - the failure-not-cached contract",
+        "1-based OBJ indexing with a slot-0 sentinel and bounds-checked face indices - no OOB read is constructible",
+        "Malformed v/f lines warn + skip; unknown tags skip silently; a degenerate face span substitutes 1.0 (no division by zero)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 109-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkMeshLoad)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"

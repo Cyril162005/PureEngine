@@ -345,6 +345,18 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     noise.h/cpp, prefab_persist.h/cpp, seed.h/cpp, window.h/cpp,
     window_guard.h, stb_impl.cpp, pe_core.cpp, animation.h,
     animation_data.h.
+  - **V1 FILE_MAP BATCH 4 (PE-CONT-001, 2026-12-17, DONE)** the
+    platform/mesh seams audited (full-file reads) and given FILE_MAP
+    entries + verdicts: **window.h + window.cpp CLEAN** (bootWindow cleans
+    up INSIDE on every failure path - no leak on any path), **window_guard.h
+    CLEAN** (the RAII guard owns the GLFW session for the init section
+    only; release() idempotent; no GL calls), **mesh3d.h CLEAN** (36 cube +
+    18 pyramid vertices, pure data), **mesh3d_obj.h + mesh3d_obj.cpp
+    CLEAN** (the slot-0 sentinel for 1-based indexing with bounds-checked
+    face indices - no OOB read constructible; out UNTOUCHED on failure; the
+    degenerate face span substitutes 1.0). Remaining unmapped src files:
+    audio.h (owner-reserved, deferred), noise.h/cpp, prefab_persist.h/cpp,
+    seed.h/cpp, stb_impl.cpp, pe_core.cpp, animation.h, animation_data.h.
   - **V1 FILE_MAP BATCH 2 (PE-CONT-001, 2026-12-17, DONE)** the two core
     data boundaries audited (full-file reads) and given FILE_MAP entries +
     verdicts: **entity.h CLEAN** (368 lines: the plain-struct-not-ECS
@@ -378,11 +390,11 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `d384a3e1921bec7b4b5073bf5975e0ac20ff56f6` (PE-CONT-001: the
-  V1 FILE_MAP batch 2 — entity.h/gamestate.h verdicts — local commit, NOT
-  pushed)
+- **HEAD**: `fe9cb0b38a720bc49744fb503031c1fa1a646a6b` (PE-CONT-001: the
+  V1 FILE_MAP batch 3 — hostile_data/prefab/ui verdicts — local commit,
+  NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 27 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 28 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -392,8 +404,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   PE-AUTO-003.14 `a36b92b`, the Q5 close `75f3bc6`,
   PE-AUTO-003.15 `2dcfd10`, the audit close `785cdeb`,
   PE-AUTO-003.16 `ec96200`, PE-AUTO-003.17 `088dbdc`, the V1 batch
-  `0bce682`, the V1 batch 2 `d384a3e`, and the earlier local commits —
-  all unpushed; push remains owner-held)
+  `0bce682`, the V1 batch 2 `d384a3e`, the V1 batch 3 `fe9cb0b`, and the
+  earlier local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left
