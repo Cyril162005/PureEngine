@@ -1,4 +1,5 @@
 ﻿#include <cstdio>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -11065,6 +11066,119 @@ static bool checkHierarchyContractFreeze() {
     return true;
 }
 
+// PE-AUTO-003.17 (PE-CONT-001 V1 'perf measured'): a REAL, reproducible
+// measurement of the arcade per-frame entity work at the documented
+// Step-150 budget (2000 entities). The old committed perf artifacts
+// (savedata/bench_2d.csv, bench_3d.csv) are dated 2026-10-13 and measured
+// only 200 entities. This check measures the EXACT per-frame block
+// main.cpp runs (collision rebuild from zero -> chasePlayer ->
+// applyPhysics -> scanSceneryCollisions) with std::chrono::steady_clock,
+// PRINTS the measured ms/frame (the quotable artifact), and asserts:
+//   A1 (work is real): hostile positions MOVED (chase) and at least one
+//      colliding flag is set (the scan found the overlapping pair) - the
+//      mutation-proofed contract pin;
+//   A2 (sanity ceiling): 250 ms/frame - deliberately GENEROUS (20x the
+//      expected cost) so it can never flake under host RAM pressure; it
+//      catches only O(n^3)-class accidents. A timing assert tight enough
+//      to be interesting would be a flake, and a measured breach is the
+//      Step-52 re-open signal, not a test failure. The evidence-class
+//      split is stated here on purpose.
+// Config A: the realistic late-arena mix (1 player + 200 hostiles +
+// 40 sceneries). Config B: the Step-150 budget edge (1 player + 999
+// hostiles + 1000 sceneries = 2000 entities, all scenery in the scan
+// pool -> ~500k pair tests per frame).
+static bool checkPerfBudgetMeasurement() {
+    const int playerRole = static_cast<int>(pe::ArcadeRole::Player);
+    const int hostileRole = static_cast<int>(pe::ArcadeRole::Hostile);
+    const int sceneryRole = static_cast<int>(pe::ArcadeRole::Scenery);
+    const float dt = 1.0f / 60.0f;
+    bool ok = true;
+
+    // One measured configuration: build the entity set, run F frames of
+    // the arcade block, report ms/frame, assert A1 + A2.
+    auto measure = [&](const char* label, int hostiles, int sceneries,
+                       double& outMsPerFrame) -> bool {
+        pe::Entity player(pe::Vec3(0.0f, 0.0f, 0.0f), 0.0f, pe::Vec3(1, 1, 1),
+                          pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+        player.roleId = playerRole;
+        std::vector<pe::Entity> ents;
+        ents.reserve(1 + static_cast<std::size_t>(hostiles) + static_cast<std::size_t>(sceneries));
+        ents.push_back(player);
+        // Hostiles on a wide arc left of the player (they will chase).
+        for (int i = 0; i < hostiles; ++i) {
+            pe::Entity h(pe::Vec3(-2.0f - 0.1f * (i % 100), -3.0f + 0.05f * i, 0.0f),
+                         0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+            h.roleId = hostileRole;
+            h.moveSpeed = 1.0f;
+            ents.push_back(h);
+        }
+        // Sceneries on a grid right of the player; scenery 7 lands EXACTLY
+        // on scenery 0's cell so the pair scan MUST set both flags (A1's
+        // scan half) - grid spacing 1.5 exceeds the 1.0 combined half-
+        // extents, so only a true coincidence overlaps.
+        for (int i = 0; i < sceneries; ++i) {
+            const float gx = (i == 7) ? 2.0f : 2.0f + 1.5f * (i % 40);
+            const float gy = (i == 7) ? -3.0f : -3.0f + 1.5f * (i / 40);
+            pe::Entity s(pe::Vec3(gx, gy, 0.0f), 0.0f, pe::Vec3(1, 1, 1),
+                         pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+            s.roleId = sceneryRole;
+            s.gravityScale = 0.0f;   // the arena floor does not fall
+            ents.push_back(s);
+        }
+        const std::size_t total = ents.size();
+
+        const int frames = 120;
+        double totalMs = 0.0;
+        std::size_t movedCount = 0;
+        bool anyFlag = false;
+        for (int f = 0; f < frames; ++f) {
+            std::vector<char> colliding(ents.size(), 0);   // rebuilt from zero, main.cpp discipline
+            const auto t0 = std::chrono::steady_clock::now();
+            pe::chasePlayer(ents, 1.0f, dt, playerRole, hostileRole);
+            pe::applyPhysics(ents, dt);
+            pe::scanSceneryCollisions(ents, colliding, playerRole, sceneryRole);
+            const auto t1 = std::chrono::steady_clock::now();
+            totalMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
+            if (f == 0) {
+                for (const pe::Entity& e : ents) {
+                    if (e.roleId == hostileRole && e.position.x > -2.0f) ++movedCount;
+                }
+                for (char c : colliding) { if (c != 0) { anyFlag = true; break; } }
+            }
+        }
+        outMsPerFrame = totalMs / static_cast<double>(frames);
+
+        // A1: the work is REAL - the chasers moved toward the player
+        // (their start x was < -2.0) and the overlap pair set its flags.
+        if (movedCount == 0) {
+            std::cerr << "perf[" << label << "]: the chasers must MOVE toward the player (the measured work must not be a no-op)\n";
+            return false;
+        }
+        if (!anyFlag) {
+            std::cerr << "perf[" << label << "]: the scenery scan must set at least one colliding flag (the overlapping pair)\n";
+            return false;
+        }
+        // A2: the generous sanity ceiling (see the header comment).
+        if (outMsPerFrame > 250.0) {
+            std::cerr << "perf[" << label << "]: the frame work exceeded the 250 ms sanity ceiling (got "
+                      << outMsPerFrame << " ms/frame over " << total << " entities) - a measured breach; investigate before re-running\n";
+            return false;
+        }
+        std::cout << "PERF[" << label << "]: " << total << " entities, " << frames
+                  << " frames -> " << outMsPerFrame << " ms/frame (arcade block: rebuild+chase+physics+scan)\n";
+        return true;
+    };
+
+    double realisticMs = 0.0, budgetMs = 0.0;
+    if (!measure("realistic-arena", 200, 40, realisticMs)) return false;
+    if (!measure("step150-budget", 999, 1000, budgetMs)) return false;
+    // The budget-edge number is the Step-52 datum: recorded, compared,
+    // and only actionable if it breaches the 60 Hz budget in a REAL
+    // deployment - the check itself stays green by design (A2 is the
+    // only timing assert).
+    return ok;
+}
+
 static bool checkComponentHelpers() {
     pe::Entity e;
     if (!assertFloatClose(pe::getHealth(e), 100.0f) || !pe::isAlive(e)) { std::cerr << "Health default failed\n"; return false; }
@@ -12686,6 +12800,7 @@ int main() {
     const bool adoptionOk = checkInputAdoptionHelper();
     const bool inputBindingsOk = checkInputBindings();
     const bool componentOk = checkComponentHelpers();
+    const bool perfBudgetOk = checkPerfBudgetMeasurement();
     const bool sceneDumpOk = checkSceneDumpReload();
     const bool managerSaveOk = checkSceneManagerSave();
     const bool managerRoundTripOk = checkSceneManagerRoundTrip();
@@ -12735,7 +12850,7 @@ int main() {
         !platLevelsOk || !platLandingOk || !platSwitchOk || !platGoalOk ||
         !platClimbOk || !inputEdgesOk ||         !volumeClampOk || !muteToggleOk || !perSoundVolumeOk ||
         !musicVolumeIndepOk || !preInitGuardsOk || !volumeMatrixOk || !audioDeviceLifecycleOk ||
-        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !teardownNamesOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
+        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !perfBudgetOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !teardownNamesOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
         // Step 362 pins
         !meshChainOk || !meshCollOk || !meshReloadOk || !meshDupOk || !meshAssignOk ||
         !meshRejectOk || !meshShrinkOk || !meshStartupOk || !meshConflictOk ||

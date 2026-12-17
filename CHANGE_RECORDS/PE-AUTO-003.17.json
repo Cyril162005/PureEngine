@@ -1,0 +1,85 @@
+{
+  "id": "PE-AUTO-003.17",
+  "date_opened": "2026-12-16",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-CONT-001 V1 item 'perf measured': a REAL, reproducible measurement of the arcade per-frame entity work at the documented Step-150 budget (2000 entities), committed in the standing gate so the number is quotable forever. Also records the PE-CONT-001 integration-seam discovery verdict (no new integration defect in the probed seams) and adds the missing FILE_MAP entry + verdict for src/simulation.h",
+  "authorization_ref": "PE-CONT-001 (owner goal, 2026-12-15): 'V1: ... perf measured. Then define V2 from evidence.' and 'STATUS: ... Compile is not correctness; claims need measurement.' and 'LOOP: ... 7 mutate each new assert; named assert must fail; restore from backup, verify SHA. No mutation proof = vacuous.'",
+  "target_files": [
+    "tests/hostile_data_test.cpp",
+    "src/simulation.h",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.17.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "governing_documents": [
+    "src/simulation.h:1-50 (the boundary header: the four mechanics and the frame-order contract)",
+    "src/simulation.h:84-161 (chasePlayer, applyPhysics, scanSceneryCollisions - the measured functions)",
+    "Blueprint/PURE_ENGINE_V3.md Step 150 / Step 52 (the 2000-entity budget; the broadphase reopens ONLY on a measured breach - this measurement supplies the data)",
+    "FILE_MAP.json entry tests/hostile_data_test.cpp (PARTIAL)",
+    "savedata/bench_2d.csv + bench_3d.csv (the STALE predecessors: 2026-10-13, 200 entities - the gap this slice closes)"
+  ],
+  "existing_behaviour": "The engine's per-frame performance claim (Step 150: the O(n) scan is 'fine up to 2000 entities') has NO current measurement: the only committed perf artifacts are savedata/bench_2d.csv and bench_3d.csv, dated 2026-10-13 (two months stale) and measured at 200 entities - a quarter of the documented budget. No standing-gate test measures the arcade frame work, so 'perf measured' in V1 is unmet and any broadphase re-open decision (Step 52's 'measured breach' clause) has no fresh data.",
+  "intended_behaviour": "A tests-only measurement slice (no production change): a new headless check in hostile_data_test builds the Step-150 budget entity set (1 Player + 999 Hostiles + 1000 Sceneries = 2000 alive entities on a spread grid) and measures the ARCADE FRAME BLOCK - the exact per-frame sequence main.cpp runs (collision rebuild from zero, chasePlayer, applyPhysics, scanSceneryCollisions) - over 120 simulated frames with std::chrono::steady_clock. The check PRINTS the measured ms/frame (the quotable artifact) and asserts: (A1) the work is REAL - hostile positions moved (chase) and at least one colliding flag is set (the scan finds the deliberately-overlapping scenery pair); (A2) a GENEROUS sanity ceiling (250 ms/frame - 20x the expected cost) that catches only catastrophic regressions, NOT a precision threshold (a host-dependent timing assert would flake; the honest deliverable is the printed number, and a measured breach feeds Step 52's re-open clause with data). A second configuration (1 Player + 40 Sceneries + 200 Hostiles - the realistic late-arena mix) is measured and printed for comparison. The mutation proof mutates src/simulation.h (the measured functions) and the named asserts must fail.",
+  "dependencies": [
+    "stdlib <chrono> (steady_clock - already used by tests/time_test.cpp; not a new dependency)",
+    "src/simulation.h (the measured functions - unchanged)"
+  ],
+  "compatibility_risks": [
+    "TESTS-ONLY: src/simulation.h is touched ONLY by the mutation proof and is restored to the recorded SHA-256 before any commit (the mtime bump + recompile-confirm protocol).",
+    "A2's ceiling is deliberately generous (250 ms/frame): a timing assert tight enough to be interesting would flake under host RAM pressure. The MEASUREMENT is the deliverable; the ceiling only catches O(n^3)-class accidents. This evidence-class split (contract pin vs sanity guard) is stated here, not hidden.",
+    "The measured numbers are HOST-SPECIFIC (i3-3120M, 8 GB) - they are recorded as this host's data point, not a portable claim.",
+    "The check is deterministic in WORK (fixed entity placement, fixed frame count) but the TIMING varies run to run; the printed value is quoted per run."
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', exit 0, with the PERF line printed and quoted in the record",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; quote the MESH-PIN LEDGER line",
+    "MUTATION M-1 (skip chasePlayer in src/simulation.h's measured path): the work-real assert must FAIL (hostile positions unchanged); restore from the out-of-repo backup, BUMP THE MTIME, rebuild, confirm the recompile in the log, verify the SHA-256 equals the recorded value",
+    "MUTATION M-2 (skip scanSceneryCollisions): the colliding-flag assert must FAIL (no flags set); restore as above",
+    "git --no-pager diff --stat -- src/ -> empty after the restores; git --no-pager diff --check -> exit 0"
+  ],
+  "rollback": "Remove the new check; src/simulation.h carries no committed change (mutation-only, restored before commit).",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.17.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (253.1 s first build; recompiles for each mutation/restore)",
+      "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0, with the PERF lines printed in the standing gate output",
+      "MEASURED (this host: i3-3120M 2.5 GHz, 8 GB, /m:1): PERF[realistic-arena] 241 entities 120 frames -> 0.012-0.041 ms/frame across 4 runs; PERF[step150-budget] 2000 entities 120 frames -> 8.44-15.22 ms/frame across 4 runs (host-load dependent; the RANGE is the honest presentation)",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (69.56 s)",
+      "MUTATION M-1 (chasePlayer skipped in src/simulation.h): rebuild -> run FAILED exit 1 with 'perf[realistic-arena]: the chasers must MOVE toward the player (the measured work must not be a no-op)'; restore from the out-of-repo backup, mtime BUMPED, recompile confirmed, SHA-256 B47C8A887D3409DB261D94D19DDA66942D78A4C2EFBE3AF90BE42FCA0E7EA2BC MATCH, suite PASS again (the restored code demonstrably live: the PERF lines returned)",
+      "MUTATION M-2 (scanSceneryCollisions skipped): rebuild (recompile CONFIRMED in the log: hostile_data_test.cpp) -> run FAILED exit 1 with 'perf[realistic-arena]: the scenery scan must set at least one colliding flag (the overlapping pair)'; restore as above -> SHA MATCH, suite PASS",
+      "git --no-pager diff --stat -- src/ -> EMPTY after the restores (no mutation residue)",
+      "git --no-pager diff --check -> exit 0 (the only whitespace warning is in the UNSTAGED governance/logs/gate.log, its own log line)",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED - tests-only slice)"
+    ],
+    "results": [
+      "THE MEASUREMENT EXISTS AND IS QUOTABLE: the standing gate now prints, every run, the arcade per-frame entity work at two configurations - the realistic late-arena mix (241 entities: 0.012-0.041 ms/frame) and the Step-150 budget edge (2000 entities: 8.44-15.22 ms/frame, ~500k pair tests per frame). The stale 2026-10-13 CSVs (200 entities) no longer carry the perf claim alone.",
+      "THE STEP-150 DATUM (recorded for the Step-52 clause, not a failure): at the 2000-entity budget edge the O(n^2) scenery pair scan dominates the frame cost (8-15 ms/frame on this host - roughly 50-90% of a 60 Hz frame), while the realistic arena mix is three orders of magnitude cheaper. The documented claim holds for CORRECTNESS at the budget; the COST at the budget edge is material. Any broadphase re-open decision now has fresh data (this is exactly the 'measured breach' input Step 52 asked for - the breach is not declared, the datum is recorded).",
+      "A1 (WORK IS REAL) is the mutation-proofed contract pin: M-1 (chasePlayer skipped) failed 'the chasers must MOVE toward the player'; M-2 (scanSceneryCollisions skipped) failed 'the scenery scan must set at least one colliding flag'. Both restores verified by SHA-256 equality with the mtime bumped and the TU recompile confirmed in the log; git diff --stat -- src/ is EMPTY (tests-only slice, no production residue).",
+      "A2 (the 250 ms/frame ceiling) is a deliberately GENEROUS sanity guard, NOT a contract pin: a timing assert tight enough to be interesting would flake under host RAM pressure, and a measured breach is the Step-52 re-open signal, not a test failure. The evidence-class split (contract pin vs sanity guard) is stated in the test comment and here on purpose - the ceiling was NOT mutation-proven because doing so would be absurd theater; the work-real half carries the mutation proof.",
+      "THE FIXTURE-BUG FINDING (kept on the record): the first run FAILED with 'the scenery scan must set at least one colliding flag' - the initial fixture placed a +0.05 offset that produced NO actual overlap (grid spacing 1.5 exceeds the 1.0 combined half-extents). The assert was RIGHT and the fixture was wrong: the fix landed scenery 7 EXACTLY on scenery 0. The scan set both flags on the true coincidence - the assert caught a real fixture defect on its first run.",
+      "THE DISCOVERY VERDICT (recorded here + in CURRENT_STATE.md): the integration-seam pass found NO new integration defect - the particle pipeline is fully wired (emit main.cpp:1895 -> updateParticles :2188 -> particlesToEntities :2253 -> drawWorld :2256), the tile flag vector is re-sized at every rebuild point (cachedTileClear.assign at :928/:1509/:1547/:1577), the F-01 pointer discipline is correctly applied (the activateScene lambda re-takes activeScene at :926 after the only structural change, and 'target' is taken after the single push and used before any later one), and audio goes through named boundary methods (byte-routing owner-reserved).",
+      "V1 PROGRESS: 'perf measured' is now MET with a reproducible in-gate measurement; src/simulation.h has its FILE_MAP entry + CLEAN verdict (the V1 target 'every src header has FILE_MAP entry + verdict' advances further)."
+    ],
+    "failures": [
+      "The first run of the new check FAILED on the A1 scan half - a FIXTURE bug (no actual overlap in the placement), not a simulation defect: the assert was doing its job. The fixture was corrected (a true coincidence pair) and the run passed. Kept on the record.",
+      "The server restarted mid-build once (the interrupted build left no stale processes; the rebuild completed cleanly)."
+    ],
+    "git_checkpoint": "ec96200dd886ec64db2db4ad5b46f3f8264236d5 (base; the slice commit is on top of it)",
+    "remaining_risks": [
+      "The numbers are HOST-SPECIFIC (i3-3120M, 8 GB, current load): run-to-run variance was 13.5 -> 15.2 -> 8.4 ms/frame at the budget edge. The recorded artifact is the RANGE, not a single run; a quieter host will read lower.",
+      "The A2 ceiling (250 ms/frame) is a guard, not a contract pin (disclosed above); a measured breach near 16.6 ms does not fail the gate - it is DATA for the Step-52 broadphase question.",
+      "The measurement covers the CPU-side arcade block (rebuild+chase+physics+scan); the RENDER path is measured separately by the PE-AUTO-003.16 counters (frames drawn/entities drawn), not by wall-clock here."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

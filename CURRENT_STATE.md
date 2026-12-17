@@ -303,6 +303,21 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     upgrades from 'launch is not render' to: the world draw path is
     MEASURED per frame — stated exactly, not overstated (pixels-to-
     framebuffer remains the owner's smoke territory).
+  - **PERF MEASURED (PE-CONT-001 V1, 2026-12-16, DONE)** the standing gate
+    now PRINTS the arcade per-frame entity work every run (PE-AUTO-003.17,
+    tests-only): the realistic late-arena mix (241 entities) costs
+    **0.012-0.041 ms/frame**; the **Step-150 budget edge (2000 entities)
+    costs 8.44-15.22 ms/frame** (~500k pair tests — 50-90% of a 60 Hz
+    frame on this i3). The datum for the Step-52 broadphase clause is
+    recorded: the claim holds for CORRECTNESS at the budget, but the
+    O(n^2) pair scan's cost at the budget edge is material. A1 (work is
+    real) is mutation-proven twice (M-1 chase skipped, M-2 scan skipped -
+    both caught, both restores SHA-verified + recompile confirmed);
+    A2 (250 ms/frame) is a deliberately generous sanity guard, disclosed
+    as such. Also: the integration-seam discovery pass found NO new
+    integration defect (particle pipeline fully wired, tile flags resized
+    at every rebuild, F-01 discipline correct, audio via named methods),
+    and src/simulation.h got its FILE_MAP entry + CLEAN verdict.
 
 ## PE-AUTO-002 mission clock (closed)
 
@@ -326,10 +341,10 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `785cdebd40d0a8e9cc802c02f16573390f789070` (PE-CONT-001: the
-  audit queue complete — local commit, NOT pushed)
+- **HEAD**: `ec96200dd886ec64db2db4ad5b46f3f8264236d5` (PE-AUTO-003.16:
+  the renderer measures its own world pass — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 23 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 24 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -337,8 +352,9 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   `450eadb`, the handoff `9799bf2`, PE-AUTO-003.11 `06d04c4`,
   PE-AUTO-003.12 `03476f7`, PE-AUTO-003.13 `c5ed05c`,
   PE-AUTO-003.14 `a36b92b`, the Q5 close `75f3bc6`,
-  PE-AUTO-003.15 `2dcfd10`, the audit close `785cdeb`, and the earlier
-  local commits — all unpushed; push remains owner-held)
+  PE-AUTO-003.15 `2dcfd10`, the audit close `785cdeb`,
+  PE-AUTO-003.16 `ec96200`, and the earlier local commits — all unpushed;
+  push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

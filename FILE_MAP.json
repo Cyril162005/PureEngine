@@ -455,6 +455,34 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/simulation.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: simulation logic boundary, Step 22)",
+        "src/simulation.h:1-50 (the boundary header: pure MECHANICS only - four free functions, no scheduler, no state; the frame-order contract stays main.cpp's)",
+        "src/simulation.h:140-161 (scanSceneryCollisions: every UNIQUE pair among the Player/Scenery pool tested once, both flags set, hostiles excluded)"
+      ],
+      "architectural_area": "engine/simulation",
+      "purpose": "The arcade frame mechanics: advanceRotations, chasePlayer (hostile pursuit with the zero-length guard), applyPhysics (gravity for gravityScale > 0, integration for any moving body, statics never written), and scanSceneryCollisions (the N*(N-1)/2 pair scan over the Player/Scenery pool)",
+      "dependencies": [
+        "entity.h",
+        "collision.h (aabbOverlap - the scan's one test)",
+        "physics.h (applyGravity / integrate)"
+      ],
+      "invariants": [
+        "Header-only, no simulation.cpp, no CMakeLists.txt change",
+        "Free functions in namespace pe: no object, no run()/step()/tick() (ruling B6) - main.cpp owns the vectors and the frame order",
+        "Dead entities (alive == false) are skipped by every loop; static bodies are never written (the Step P4 guard)",
+        "Hostiles are excluded from the scenery pair scan wherever they sit (no index-position assumption)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-16, full 162-line read): CLEAN - the four mechanics hold their documented contracts; the pair scan is the documented O(P^2) over the Player/Scenery pool (the perf shape measured under PE-AUTO-003.17)"
+      ],
+      "associated_tests": [
+        "hostile_data_test (the chase/scan/physics checks, applyForce/applyPhysics pins, the PE-AUTO-003.17 perf measurement)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "ec96200dd886ec64db2db4ad5b46f3f8264236d5",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"
