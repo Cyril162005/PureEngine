@@ -392,6 +392,62 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     mesh3d*.h/cpp, noise.*, prefab*.h/cpp, seed.*, ui.h, window*.h/cpp,
     window_guard.h, stb_impl.cpp, pe_core.cpp, animation*.h.
 
+  - **FAILURE-REASON CENSUS (PE-CONT-001, 2026-12-17, DONE)**: the
+    resource boundary's reason surface is fully enumerated
+    (src/resources.h): FileNotFound (:134/:178/:218), BadFormat (textures
+    :134/:178; pack-v2 :369-:421), ReadError (:224 the size-query exit,
+    :238 the failed-read exit), EntryMissing (:450). PIN STATUS: all
+    pinned EXCEPT two, both documented and standing - (1) the size-query
+    ReadError exit (:224) is UNREACHABLE on this host (no NTFS trigger
+    for a regular file that opens but fails its size query - PE-AUTO-003.11
+    proved the OTHER ReadError exit reachable via a byte-range lock),
+    (2) two pack-v2 branches (name-length-overflow, size-underflow) are
+    test-covered but not independently mutation-observable (PE-AUTO-003.1).
+    No new pins are possible without new triggers; the census stands.
+
+## V2 DEFINITION (PE-CONT-001, drafted 2026-12-17 from the accumulated
+## evidence — OWNER DECISION: nothing below is started; the owner picks
+## the pillars, reorders, or amends)
+
+The V1 evidence this definition is drawn from: 30/31 src paths VERIFIED
+by full-file audits (~4,400 lines, ONE defect found and fixed -
+components.h heal-floor); the perf datum (the realistic arena 0.012-0.041
+ms/frame; the Step-150 budget edge 8.44-15.22 ms/frame, ~50-90% of a
+60 Hz frame on this i3); the rendering observable (framesDrawn/
+entitiesDrawnLastFrame measured with real GL-context evidence); the
+failure-reason census above; and the two queued owner proposals.
+
+- **V2-P1 (highest value, evidence: zero production callers)** WIRE THE
+  UNWIRED RNG FOUNDATION: seed.h (xoshiro256**, SplitMix64, deriveSeed)
+  is built, reference-pinned and tested, but has ZERO production callers
+  (documented UNWIRED), while particles.h still uses std::rand (the one
+  rng debt the 350 prompt forbade touching). Slice: opt-in emission-seed
+  injection into pe::Emitter (an additive seed field + an emit overload;
+  std::rand stays the default so existing behavior is byte-identical).
+  Retires the non-determinism debt AND makes particle tests exact.
+- **V2-P2 (evidence: the perf datum)** THE BUDGET-EDGE DECISION: the
+  measured 8.44-15.22 ms/frame at 2000 entities is 50-90% of a 60 Hz
+  frame - the O(n^2) scenery pair scan dominates. The owner picks:
+  (a) declare the measured breach and schedule the Step-52 broadphase
+  work, or (b) keep the realistic-arena budget (0.01-0.04 ms/frame, three
+  orders of magnitude under) and record the 2000-entity cost as the
+  documented limit. No code moves without the owner's pick.
+- **V2-P3 (evidence: the queued proposal)** PERSPECTIVE PICK UNPROJECTION:
+  Camera::screenToWorld is a 2D-ortho inverse; a perspective-correct pick
+  needs a full MVP unprojection (a new math capability in math/mat4.h).
+  Queued owner proposal with file:line (camera.h:296-298, :312-314; the
+  only perspective window main.cpp:2326-2346 contains no picking call).
+- **V2-P4 (evidence: the queued proposal)** SCENE MESH RESET COORDINATION:
+  Scene::clear() predates the Step-362 meshFiles field; a correct reset
+  needs renderer coordination (clearRegisteredMeshes + the table, together).
+  Queued owner proposal with file:line (scene.h:100-105; the mesh-attach
+  paths restage from live state, so no live caller is harmed today).
+- **V2-P5 (standing)** TEST-362 remains the ONLY gate for
+  pixels-to-framebuffer claims (the counters are the continuous evidence);
+  P-COMMIT, push, C3, and audio byte-routing stay owner-held.
+- **V2-P6 (evidence: the census)** the two non-pinned failure reasons
+  stand as documented limits unless the owner wants new triggers built.
+
 ## PE-AUTO-002 mission clock (closed)
 
 - **Mission start (UTC)**: 2026-12-11T02:27:20Z (72 h deadline: 2026-12-14T02:27Z)
@@ -414,11 +470,11 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `34e4222f4937748af7143353cf6def003506972a` (PE-CONT-001: the
-  V1 FILE_MAP batch 4 — window/window_guard/mesh3d verdicts — local
-  commit, NOT pushed)
+- **HEAD**: `cb601ab4086eb609d3d97a256384d4d26160c4de` (PE-CONT-001: the
+  V1 FILE_MAP coverage complete — every src path has an entry + verdict —
+  local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 29 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 30 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -429,8 +485,8 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   PE-AUTO-003.15 `2dcfd10`, the audit close `785cdeb`,
   PE-AUTO-003.16 `ec96200`, PE-AUTO-003.17 `088dbdc`, the V1 batch
   `0bce682`, the V1 batch 2 `d384a3e`, the V1 batch 3 `fe9cb0b`, the V1
-  batch 4 `34e4222`, and the earlier local commits — all unpushed; push
-  remains owner-held)
+  batch 4 `34e4222`, the V1 batch 5 `cb601ab`, and the earlier local
+  commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left
