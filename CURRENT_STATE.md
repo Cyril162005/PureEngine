@@ -345,6 +345,30 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     noise.h/cpp, prefab_persist.h/cpp, seed.h/cpp, window.h/cpp,
     window_guard.h, stb_impl.cpp, pe_core.cpp, animation.h,
     animation_data.h.
+  - **V1 FILE_MAP BATCH 5 (PE-CONT-001, 2026-12-17, DONE) — THE V1
+    FILE_MAP COVERAGE IS COMPLETE**: the last twelve src paths audited
+    (full-file reads) and given FILE_MAP entries + verdicts: **seed.h/cpp
+    CLEAN** (the reference-pinned SplitMix64 constants, the xoshiro
+    all-zero-state guard, the provably-below-1.0 float mapping;
+    UNWIRED as documented), **noise.h/cpp CLEAN** (floorf-never-truncation
+    cell selection; the [0,1) bound by construction without a clamp; the
+    fbm guards before any call), **prefab_persist.h/cpp CLEAN** (the
+    strict header check; the per-line warn+skip tolerance — a documented
+    per-loader difference from hostile_data's whole-file fallback),
+    **stb_impl.cpp CLEAN** (the declare-everywhere/define-once TU),
+    **pe_core.cpp CLEAN** (the static-lib instantiation TU), **animation.h
+    CLEAN** (the bounded advance loop; the non-owning pointer rule),
+    **animation_data.h CLEAN** (per-line tolerance documented; the strict
+    validation; duplicate names last-wins), **scene_persist.h CLEAN**
+    (the split-declaration header; the declaration list matches the pinned
+    persistence-contract list) and **tilemap_gen.h CLEAN** (the pure
+    noise/fbm generators; world-anchored coordinates; the measured
+    p25/p75 thresholds with static_asserts). The completeness proof is a
+    SCRIPT sweep over src/ (an os.listdir check against FILE_MAP), which
+    caught two paths the manual tracking missed. **THE V1 TARGET 'every
+    src header has FILE_MAP entry + verdict' IS MET** — every src path
+    except audio.h (owner-reserved for byte-routing, recorded as OWNER
+    DECISION) now has an entry + verdict.
   - **V1 FILE_MAP BATCH 4 (PE-CONT-001, 2026-12-17, DONE)** the
     platform/mesh seams audited (full-file reads) and given FILE_MAP
     entries + verdicts: **window.h + window.cpp CLEAN** (bootWindow cleans
@@ -390,11 +414,11 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
 
 ## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
 
-- **HEAD**: `fe9cb0b38a720bc49744fb503031c1fa1a646a6b` (PE-CONT-001: the
-  V1 FILE_MAP batch 3 — hostile_data/prefab/ui verdicts — local commit,
-  NOT pushed)
+- **HEAD**: `34e4222f4937748af7143353cf6def003506972a` (PE-CONT-001: the
+  V1 FILE_MAP batch 4 — window/window_guard/mesh3d verdicts — local
+  commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 28 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 29 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -404,8 +428,9 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
   PE-AUTO-003.14 `a36b92b`, the Q5 close `75f3bc6`,
   PE-AUTO-003.15 `2dcfd10`, the audit close `785cdeb`,
   PE-AUTO-003.16 `ec96200`, PE-AUTO-003.17 `088dbdc`, the V1 batch
-  `0bce682`, the V1 batch 2 `d384a3e`, the V1 batch 3 `fe9cb0b`, and the
-  earlier local commits — all unpushed; push remains owner-held)
+  `0bce682`, the V1 batch 2 `d384a3e`, the V1 batch 3 `fe9cb0b`, the V1
+  batch 4 `34e4222`, and the earlier local commits — all unpushed; push
+  remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

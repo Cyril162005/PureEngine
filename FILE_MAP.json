@@ -855,6 +855,289 @@
       "knowledge_status": "VERIFIED"
     },
     {
+      "path": "src/seed.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: seed.h declares the seed/RNG foundation, Step 350 - the .h/.cpp split)",
+        "src/seed.h:1-32 (the contract: SplitMix64 pinned against the published reference vector; xoshiro256** seeded via the canonical expansion; FIXED-seed only; UNWIRED - zero production callers)"
+      ],
+      "architectural_area": "engine/seed",
+      "purpose": "The seed/RNG foundation declarations: splitMix64, Rng (xoshiro256**), nextU64/nextU32/nextFloat01, deriveSeed (order-independent)",
+      "dependencies": [
+        "<cstdint> only"
+      ],
+      "invariants": [
+        "The .h/.cpp split per the architecture objective; no std::rand, no <random> distributions, no time/random seed modes (the 350 scope)",
+        "UNWIRED by design: zero production callers (the only consumer is tests/seed_test.cpp); particles.h still uses std::rand (the 350 prompt: do NOT touch it)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 61-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "seed_test (the SplitMix64 reference-vector pins, the xoshiro pins)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/seed.cpp",
+      "governing_documents": [
+        "src/seed.h:1-32 (the contract)",
+        "src/seed.cpp:1-6 (the owned integer->float mapping: top-24-bits * 2^-24, provably in [0,1) - never 1.0)"
+      ],
+      "architectural_area": "engine/seed",
+      "purpose": "The seed/RNG definitions: the canonical SplitMix64 mixer, the xoshiro256** state update with the all-zero-state guard, the high-32 nextU32, the owned float mapping, and the FNV-1a-based order-independent deriveSeed",
+      "dependencies": [
+        "seed.h"
+      ],
+      "invariants": [
+        "The all-zero xoshiro state is guarded (unreachable through the SplitMix64 expansion but guarded regardless)",
+        "nextFloat01 takes the TOP 24 bits (>> 40) - max (2^24-1)/2^24 < 1.0, never 1.0",
+        "deriveSeed is a pure function of (master, stableId) with no shared/static state - order-independent by construction",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 80-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "seed_test"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/noise.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: noise.h declares the value-noise foundation, Step 351/356)",
+        "src/noise.h:1-34 (the contract: PURE 2D value noise - no state, floorf cell selection never truncation, the result GUARANTEED < 1.0 by construction; UNWIRED until 357; the golden constants are REGRESSION-ONLY)"
+      ],
+      "architectural_area": "engine/noise",
+      "purpose": "The value-noise 2D declarations: latticeValue2D (the raw corner primitive), valueNoise2D (quintic fade + bilinear over the SplitMix64 lattice), kFbmMaxOctaves, and fbm2D (deterministic fBm with the string-form octave seeds)",
+      "dependencies": [
+        "seed.h (the only engine include among engine headers)"
+      ],
+      "invariants": [
+        "Header-only declarations + noise.cpp definitions; no std::rand, no <random>, no state of any kind",
+        "UNWIRED (documented): the only consumers are noise_test.cpp and fbm_test.cpp",
+        "fbm2D invalid params (octaves outside [1,8], non-finite/<=0 lacunarity, non-finite/<0 gain, non-finite coords) -> the documented 0.0f, guarded BEFORE any valueNoise2D call",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 85-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "noise_test, fbm_test (the lattice-exactness, negative-coords, and composition pins)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/noise.cpp",
+      "governing_documents": [
+        "src/noise.h:1-34 (the contract)",
+        "src/noise.cpp:53-70 (valueNoise2D: floorf cell selection NEVER int truncation - the negative-coords pin's target; the [0,1) bound guaranteed by construction, no clamp)"
+      ],
+      "architectural_area": "engine/noise",
+      "purpose": "The value-noise definitions: the lattice hash (SplitMix64 folded per coordinate, no static state), the quintic fade, the bilinear interpolation, and the fBm accumulation in double with the amplitude-weighted mean",
+      "dependencies": [
+        "noise.h",
+        "seed.cpp (the SplitMix64 mixer)"
+      ],
+      "invariants": [
+        "Everything routes through the seed.cpp SplitMix64 mixer and the owned top-24-bit mapping - no std::rand, no <random>, no state",
+        "The fbm octave-id table is constant literals (NO snprintf) with a static_assert on the length",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 123-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "noise_test, fbm_test"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/prefab_persist.h",
+      "governing_documents": [
+        "src/prefab_persist.h:1-20 (the split contract: loadPrefab + the file-local parse helpers moved verbatim from prefab.h; the guarded-include pattern - both include orders work, no circular dependency)"
+      ],
+      "architectural_area": "engine/prefab",
+      "purpose": "The prefab I/O declaration: loadPrefab (the 3-candidate probe + the CWD/absolute fallbacks, the strict '# PureEngine prefab v1' header check)",
+      "dependencies": [
+        "prefab.h"
+      ],
+      "invariants": [
+        "The load contracts UNCHANGED from the pre-split prefab.h (pinned by the checkPrefab* family)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 32-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkPrefab* family, prefabMatrixOk)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/prefab_persist.cpp",
+      "governing_documents": [
+        "src/prefab_persist.cpp:1-9 (the body contract: the strict header check, the malformed-warn+skip, the unknown-key warn+skip, no exceptions, out assigned only on the full success)",
+        "src/prefab_persist.cpp:64-99 (the path resolution: the 3-candidate probe, the CWD-relative fallback for tests, the absolute-path fallback)"
+      ],
+      "architectural_area": "engine/prefab",
+      "purpose": "The loadPrefab body: header check, line-by-line key=value with typed parse guards, malformed/unknown keys warn+skip (valid fields kept)",
+      "dependencies": [
+        "prefab_persist.h"
+      ],
+      "invariants": [
+        "The parse tolerance is PER-LINE (warn+skip, valid fields kept) - a documented per-loader difference from hostile_data.h's whole-file fallback",
+        "A malformed KNOWN key falls into the unknown-key branch (cosmetic message nuance; the skip/defaults behavior is correct)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 139-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkPrefab* family)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/stb_impl.cpp",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: stb_impl.cpp is the stb implementation unit, Step 10)",
+        "src/stb_impl.cpp:1-15 (the declare-everywhere/define-once pattern: the ONE translation unit that defines STB_IMAGE_IMPLEMENTATION)"
+      ],
+      "architectural_area": "engine/stb",
+      "purpose": "The single stb_image implementation translation unit - ~8,000 lines of generated implementation code kept out of main.cpp, mirroring how miniaudio's static lib isolates its implementation",
+      "dependencies": [
+        "<stb_image.h> (the fetched single-header library)"
+      ],
+      "invariants": [
+        "Declare everywhere, define once: main.cpp only includes the declarations; the implementation lives in exactly this TU",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 17-line read): CLEAN"
+      ],
+      "associated_tests": [],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/pe_core.cpp",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: pe_core is the optional compiled core static library, Step 102)",
+        "src/pe_core.cpp:1-10 (the Step 316 supersession: header-first -> .h/.cpp migration, category by category; this TU forces instantiation of the core headers into a static lib - no behaviour change)"
+      ],
+      "architectural_area": "engine/core-lib",
+      "purpose": "The pe_core static library TU: includes every core header (forcing instantiation) plus pe_core_version()",
+      "dependencies": [
+        "every core engine header (the include list IS the boundary census)"
+      ],
+      "invariants": [
+        "No behaviour change - same headers, same inline functions",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 45-line read): CLEAN - the include list matches the engine's header census"
+      ],
+      "associated_tests": [
+        "core_link_probe (links the static lib)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/animation.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: animation.h owns the animation clips, Step 56)",
+        "src/animation.h:1-20 (the ownership rule: AnimationState holds a NON-OWNING pointer; the game guarantees the Animation outlives the state and is never mutated while played)"
+      ],
+      "architectural_area": "engine/animation",
+      "purpose": "The animation data structures + playback: AnimationFrame (frameIndex/duration), Animation (named frames, loops), AnimationState (the playhead with getCurrentFrame bounds-checked and the bounded advance loop)",
+      "dependencies": [
+        "stdlib only (string, vector, cstddef)"
+      ],
+      "invariants": [
+        "Header-only, no animation.cpp, no CMakeLists.txt change",
+        "The advance loop is bounded to one full pass over the frames per call - zero/negative-duration frames move the index without hanging",
+        "The non-owning pointer rule: the game guarantees the Animation outlives every state playing it",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 111-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (animClipOk, animClipKeepOk, the bad-loop/bad-count loader skips)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/animation_data.h",
+      "governing_documents": [
+        "AGENTS.md:41-71 (the expected code structure: animation_data.h owns the data-driven animation loading, Step 58)",
+        "src/animation_data.h:1-24 (the failure contract: missing file -> empty map (warning, no crash); malformed line -> warn, skip, continue; NO built-in fallback animations; the caller owns the map)"
+      ],
+      "architectural_area": "engine/animation",
+      "purpose": "The data-driven animation loader: animation=name,count,duration,loops lines into a caller-owned std::map, plus the Step 93 setClip helper (lookup by name, assign without dangling)",
+      "dependencies": [
+        "animation.h",
+        "entity.h (the setClip helper)"
+      ],
+      "invariants": [
+        "Header-only, no animation_data.cpp, no CMakeLists.txt change",
+        "The parse tolerance is PER-LINE (warn+skip, parsing continues) - a documented per-loader difference from hostile_data.h's whole-file fallback",
+        "Strict int/float parses (no stoi/stof, trailing garbage fails); frameCount >= 1; the loop flag accepts only true/1/false/0; duplicate names: last wins",
+        "The first candidate that OPENS wins (even if empty) - the established probe discipline (CWD resolution, not multi-file search), consistent with hostile_data.h/loadTilemap",
+        "setClip assigns without dangling: a failed lookup returns false and leaves the state untouched",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 197-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "hostile_data_test (animClipOk, the bad-loop/bad-count/garbled-entry skips)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/scene_persist.h",
+      "governing_documents": [
+        "src/scene_persist.h:1-22 (the split contract: saveSceneToFile/loadSceneFromFile/saveSceneManagerToFile/loadSceneManagerFromFile + the file-local parse/quote helpers moved verbatim from scene.h; the guarded-include pattern - the guards order the pair, no circular dependency)",
+        "src/scene_persist.h:16-21 (the pinned contracts: the 4-decimal writer, the dead drop-on-save, the strict v1(14)/v2(34) parse, the unknown-version reject with out untouched, the unknown-prefix strict reject, the atomic tmp+rename, meshId not serialized)"
+      ],
+      "architectural_area": "engine/scene",
+      "purpose": "The scene persistence declarations (the Step 323 split): the four save/load entry points over scene.h's types",
+      "dependencies": [
+        "scene.h (the complete types)"
+      ],
+      "invariants": [
+        "The bodies live in scene_persist.cpp (file-local helpers); scene.h includes this header at its end",
+        "The contracts are pinned by checkPersistenceFormatPins + the Step 111/113/282 records",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 37-line read): CLEAN - the declaration list matches the pinned contract list exactly"
+      ],
+      "associated_tests": [
+        "hostile_data_test (checkPersistenceFormatPins, persistV1Ok, persistV2Ok, persistV99Ok, persistComposeOk, sceneDumpOk, managerSaveOk, managerRoundTripOk)"
+      ],
+      "change_risk": "medium",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
+      "path": "src/tilemap_gen.h",
+      "governing_documents": [
+        "src/tilemap_gen.h:1-27 (the boundary header: the recorded tilemap semantics, the world-anchored noise coordinates, the region-consistency pin, the strict less-than threshold rule, UNWIRED except the ONE console command)",
+        "src/tilemap_gen.h:40-60 + 90-125 (the owned threshold mappings with named constants and static_asserts - the generated tile ids must stay in the legal renderer range)"
+      ],
+      "architectural_area": "engine/noise",
+      "purpose": "The noise->tilemap generators: generateTilemapFromNoise (Step 352, deriveSeed 'tilemap') and generateTilemapFromFbm (Step 357, deriveSeed 'tilemap-fbm' at the MEASURED p25/p75 thresholds), both pure in (masterSeed, originX, originY, w, h, scale)",
+      "dependencies": [
+        "tilemap.h (Tile/Tilemap + TEXTURE_SLOTS)",
+        "noise.h (valueNoise2D/fbm2D)",
+        "seed.h (deriveSeed)"
+      ],
+      "invariants": [
+        "Header-only inline, mirroring tilemap.h's discipline; no existing tilemap function is edited (the 352 ruling)",
+        "WORLD-ANCHORED coordinates: two regions sharing an origin are byte-equal on the overlap (the region-consistency pin)",
+        "The dimension validation mirrors loadTilemap PLUS the documented additive cap kNoiseGenMaxDim = 256 (the loader has none)",
+        "The threshold rule is STRICT less-than (a value exactly AT a threshold maps to the HIGHER band - pinned); the fbm thresholds are MEASURED percentiles (recorded in V3)",
+        "static_asserts: the tile ids stay in [0, TEXTURE_SLOTS-1]; the fbm octave count within the fbm2D contract; the thresholds ordered inside [0,1)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 178-line read): CLEAN"
+      ],
+      "associated_tests": [
+        "tilemap_gen_test (the region-consistency, threshold, and cap pins)"
+      ],
+      "change_risk": "low",
+      "last_verified_revision": "fe9cb0b38a720bc49744fb503031c1fa1a646a6b",
+      "knowledge_status": "VERIFIED"
+    },
+    {
       "path": "src/console.h",
       "governing_documents": [
         "tools/editor0/FINDINGS.md:1763 (entry 83: the charset/command collision contract, console.h:111-115 pre-fix)"
