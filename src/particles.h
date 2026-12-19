@@ -26,6 +26,9 @@
  * a real rng (seedable, deterministic) the call sites are these two
  * lines in emit(). Tests assert RANGES and COUNTS, never exact random
  * values, so no seeding is needed.
+ * PE-AUTO-003.18: that day arrived — emitSeeded() below is the opt-in
+ * deterministic twin (the caller's Rng stream; the default emit() keeps
+ * std::rand byte-identically).
  *
  * Removal is swap-with-back (order NOT preserved — documented, classic
  * particle-pool behavior). dt <= 0 is a no-op everywhere (negative dt
@@ -45,6 +48,7 @@
 #include <vector>   // particle pool + entity output
 
 #include "entity.h"  // particlesToEntities target type
+#include "seed.h"    // PE-AUTO-003.18: the Rng stream for the SEEDED emit overload
 
 namespace pe {
 
@@ -109,6 +113,39 @@ inline void emit(Emitter& e, std::vector<Particle>& out, float dt) {
         const float speed = e.speedMin + speedRange * unit;
         // std::cos/std::sin: same MSVC non-constexpr regime as
         // Mat4::rotationZ (entity.h note) — runtime only, always was.
+        const Vec3 vel(std::cos(angle) * speed, std::sin(angle) * speed,
+                       0.0f);
+        const float life = e.lifeMin + lifeRange * unit;
+        spawnParticle(out, e.position, vel, life, e.size, e.color);
+    }
+}
+
+// PE-AUTO-003.18: the SEEDED emit overload — the IDENTICAL accumulator/
+// skip/cap logic with the per-spawn unit drawn from the CALLER'S Rng
+// stream instead of std::rand(). Deterministic callers own the stream
+// (the gamepad.h snapshot-ownership style): the same emitter config plus
+// the same seed produces the identical pool, which is what makes exact
+// emission pins possible. The DEFAULT emit() above is deliberately left
+// BYTE-IDENTICAL (this body is a parallel copy, the house duplicated-
+// deliberately pattern — a shared core would touch the default path's
+// body, which the owner's default-path-equivalence pin polices). The two
+// bodies MUST be kept in sync if either changes.
+inline void emitSeeded(Emitter& e, std::vector<Particle>& out, float dt,
+                       Rng& rng) {
+    if (dt <= 0.0f || e.spawnRate <= 0.0f) {
+        return;
+    }
+    e.accumulator += e.spawnRate * dt;
+    while (e.accumulator >= 1.0f) {
+        e.accumulator -= 1.0f;
+        if (static_cast<int>(out.size()) >= e.maxParticles) {
+            continue;  // full: drop this spawn (the same drop-newest rule)
+        }
+        const float unit = rng.nextFloat01();
+        const float angle = unit * 2.0f * 3.14159265f;
+        const float speedRange = e.speedMax - e.speedMin;
+        const float lifeRange = e.lifeMax - e.lifeMin;
+        const float speed = e.speedMin + speedRange * unit;
         const Vec3 vel(std::cos(angle) * speed, std::sin(angle) * speed,
                        0.0f);
         const float life = e.lifeMin + lifeRange * unit;

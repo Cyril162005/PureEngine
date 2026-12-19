@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdint>
 #include "seed.h"
+#include "../src/particles.h"   // PE-AUTO-003.18: the seeded-emitter pins
 
 static int g_fail = 0;
 static void expect(bool ok, const char* name) {
@@ -138,6 +139,64 @@ int main(int argc, char** argv) {
         }
         expect(ind,
             "independence: the derived streams must differ from the master and each other, and their first 64 outputs must differ");
+    }
+
+    // --- Pin 6 (PE-AUTO-003.18): the SEEDED EMITTER - determinism --- //
+    // Two identically-configured Emitters driven by two Rng instances with
+    // the SAME seed must produce IDENTICAL pools (the whole point of the
+    // seeded overload: exact pins become possible). Then two DIFFERENT
+    // seeds must produce DIFFERING pools (the stream actually matters).
+    // The cap (drop-newest) must hold on the seeded path too.
+    {
+        auto makeEmitter = []() {
+            pe::Emitter e;
+            e.position = pe::Vec3(1.0f, 2.0f, 0.0f);
+            e.spawnRate = 7.0f;
+            e.speedMin = 0.5f; e.speedMax = 2.5f;
+            e.lifeMin = 0.25f; e.lifeMax = 1.75f;
+            e.size = 0.3f;
+            e.color = pe::Vec3(1.0f, 0.5f, 0.25f);
+            e.maxParticles = 64;
+            return e;
+        };
+        const float dts[8] = { 0.0166f, 0.0333f, 0.05f, 0.0166f, 0.1f, 0.0166f, 0.025f, 0.04f };
+        pe::Emitter e1 = makeEmitter();
+        pe::Emitter e2 = makeEmitter();
+        pe::Rng r1(0xABCD1234ull);
+        pe::Rng r2(0xABCD1234ull);
+        std::vector<pe::Particle> p1, p2;
+        for (int f = 0; f < 40; ++f) {
+            pe::emitSeeded(e1, p1, dts[f % 8], r1);
+            pe::updateParticles(p1, dts[f % 8]);
+            pe::emitSeeded(e2, p2, dts[f % 8], r2);
+            pe::updateParticles(p2, dts[f % 8]);
+        }
+        bool same = (p1.size() == p2.size());
+        for (std::size_t i = 0; same && i < p1.size(); ++i) {
+            same = p1[i].position.x == p2[i].position.x &&
+                   p1[i].position.y == p2[i].position.y &&
+                   p1[i].velocity.x == p2[i].velocity.x &&
+                   p1[i].velocity.y == p2[i].velocity.y &&
+                   p1[i].life == p2[i].life;
+        }
+        expect(same, "seeded emitter: the same seed must produce the identical particle pool");
+        // Different seeds: the pools must differ (the stream matters).
+        pe::Emitter e3 = makeEmitter();
+        pe::Rng r3(0xDEADBEEFull);
+        std::vector<pe::Particle> p3;
+        for (int f = 0; f < 40; ++f) {
+            pe::emitSeeded(e3, p3, dts[f % 8], r3);
+            pe::updateParticles(p3, dts[f % 8]);
+        }
+        bool differs = (p3.size() != p1.size());
+        for (std::size_t i = 0; !differs && i < p1.size() && i < p3.size(); ++i) {
+            differs = p3[i].position.x != p1[i].position.x ||
+                      p3[i].velocity.y != p1[i].velocity.y;
+        }
+        expect(differs, "seeded emitter: a different seed must produce a different pool");
+        // The cap holds on the seeded path (drop-newest, no backlog burst).
+        bool capOk = p1.size() <= 64;
+        expect(capOk, "seeded emitter: the pool must respect maxParticles (drop-newest)");
     }
 
     // --- Pin 5: range (1e6 values, all in [0,1), never 1.0) ---

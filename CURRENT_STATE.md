@@ -134,6 +134,9 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     rebuilt.
   - C1.4 (P3, NEXT) F-5: `commitMeshAttach` can half-commit (the registry and the
     scene table are swapped before the entity-index check).
+    (SUPERSEDED 2026-12-17: C1.4 was completed as PE-AUTO-003.7 — see the
+    "(P3, DONE)" entry below and the DONE entry's evidence; the NEXT marker
+    here is stale queue-list residue, kept by the append discipline.)
   - C1.3 + C1.5 (P2, DONE together — same boundary, same record)
     F-6 + F-3: **both fixed and verified under PE-AUTO-003.5 (VERIFIED)**.
     F-6: the ground-friction decay factor (friction * dt * 25) was
@@ -331,6 +334,13 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     hostile_data.h, mesh3d*.h/cpp, noise.*, prefab*.h/cpp, seed.*, ui.h,
     window*.h/cpp, window_guard.h, stb_impl.cpp, pe_core.cpp,
     animation*.h.
+    (ORDER CORRECTION 2026-12-17, appended per the owner's housekeeping
+    ruling: the five V1 batch bullets above appear in the list as
+    BATCH, BATCH 3, BATCH 5, BATCH 4, BATCH 2 — the CHRONOLOGICAL and
+    commit order is BATCH 1 (0bce682), BATCH 2 (d384a3e), BATCH 3
+    (fe9cb0b), BATCH 4 (34e4222), BATCH 5 (cb601ab), V2 draft (d97d71a).
+    The bullets were appended at their landing times across two sessions;
+    the order discrepancy is presentation only — no content differs.)
   - **V1 FILE_MAP BATCH 3 (PE-CONT-001, 2026-12-17, DONE)** three more src
     headers audited (full-file reads) and given FILE_MAP entries +
     verdicts: **hostile_data.h CLEAN** (187 lines: the whole-file fallback
@@ -369,6 +379,19 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     src header has FILE_MAP entry + verdict' IS MET** — every src path
     except audio.h (owner-reserved for byte-routing, recorded as OWNER
     DECISION) now has an entry + verdict.
+  - **V2-P1 EXECUTED (PE-CONT-001, 2026-12-18, DONE)** the RNG foundation
+    is WIRED: **emitSeeded()** (PE-AUTO-003.18) — the opt-in deterministic
+    twin of emit() (the caller's Rng stream; the default std::rand path
+    BYTE-IDENTICAL, proven by the owner's capture protocol: the pre-edit
+    and post-edit dumps under srand(12345) are byte-identical). The P0
+    gate PASSED first: the Step-350 particles.h restriction verified
+    STEP-SCOPED from the tracker's original wording (quoted in the
+    record). Pins in seed_test (which links seed.cpp): same seed ->
+    identical pool, different seed -> different pool, the cap holds;
+    mutations M-1 (global rand swapped in) and M-2 (seed ignored) each
+    caught by their named assert, both restores SHA-verified + recompile
+    confirmed; ctest 12/12; exe CC187A69 unchanged. seed.h's FILE_MAP
+    verdict updated UNWIRED -> WIRED.
   - **V1 FILE_MAP BATCH 4 (PE-CONT-001, 2026-12-17, DONE)** the
     platform/mesh seams audited (full-file reads) and given FILE_MAP
     entries + verdicts: **window.h + window.cpp CLEAN** (bootWindow cleans
@@ -468,13 +491,12 @@ failure-reason census above; and the two queued owner proposals.
   - Q3 full ctest + Phase-3 boundary evidence into the record
   - Q4 commit PE-AUTO-002 work when green
 
-## Git state (last updated 2026-12-13, PE-AUTO-003 handoff commit)
+## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `cb601ab4086eb609d3d97a256384d4d26160c4de` (PE-CONT-001: the
-  V1 FILE_MAP coverage complete — every src path has an entry + verdict —
-  local commit, NOT pushed)
+- **HEAD**: `d97d71a997e38bf831ba60687b7632035257e3cc` (PE-CONT-001: the
+  V2 definition drafted — OWNER DECISION — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 30 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 31 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -485,8 +507,8 @@ failure-reason census above; and the two queued owner proposals.
   PE-AUTO-003.15 `2dcfd10`, the audit close `785cdeb`,
   PE-AUTO-003.16 `ec96200`, PE-AUTO-003.17 `088dbdc`, the V1 batch
   `0bce682`, the V1 batch 2 `d384a3e`, the V1 batch 3 `fe9cb0b`, the V1
-  batch 4 `34e4222`, the V1 batch 5 `cb601ab`, and the earlier local
-  commits — all unpushed; push remains owner-held)
+  batch 4 `34e4222`, the V1 batch 5 `cb601ab`, the V2 draft `d97d71a`,
+  and the earlier local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

@@ -389,8 +389,9 @@
         "The emitter cap is drop-newest with the budget unit consumed (no backlog burst); a non-positive maxParticles means never spawn",
         "updateParticles re-processes the swapped-in particle at the same index, so every live particle integrates exactly once per call; survivors may come out reordered (documented)",
         "particlesToEntities skips the dead (life <= 0) and carries the truthful size/2 half-extent (inert - nothing collides particles)",
-        "Tests assert RANGES and COUNTS, never exact random values (no seeding needed)",
-        "AUDIT VERDICT (PE-CONT-001, 2026-12-16, full 159-line read): CLEAN - the swap-remove loop, the cap and the accumulator termination all hold their documented contracts"
+        "Tests assert RANGES and COUNTS on the DEFAULT (std::rand) path; the SEEDED path (emitSeeded, PE-AUTO-003.18) is EXACTLY pinned in seed_test (same seed -> identical pool; different seed -> different pool)",
+        "emitSeeded (PE-AUTO-003.18) is a deliberate parallel body of emit() - the two MUST stay in sync (the default path's rand call count/order are pinned byte-identical by the owner's capture protocol)",
+        "AUDIT VERDICT (PE-CONT-001, 2026-12-16, full 159-line read): CLEAN - the swap-remove loop, the cap and the accumulator termination all hold their documented contracts; the 003.18 seeded overload added beside the untouched default"
       ],
       "associated_tests": [
         "hostile_data_test (checkEmitterRateAndCap, checkParticleMotion, checkParticleDeath, checkParticleColor, particleContract)"
@@ -867,7 +868,7 @@
       ],
       "invariants": [
         "The .h/.cpp split per the architecture objective; no std::rand, no <random> distributions, no time/random seed modes (the 350 scope)",
-        "UNWIRED by design: zero production callers (the only consumer is tests/seed_test.cpp); particles.h still uses std::rand (the 350 prompt: do NOT touch it)",
+        "WIRED as of PE-AUTO-003.18 (2026-12-18): particles.h is the FIRST production consumer (the emitSeeded overload's Rng stream; the Step-350 particles.h/std::rand clause verified STEP-SCOPED from the tracker's original wording, Blueprint/pure_engine_v3_steps.json L3884-3890)",
         "AUDIT VERDICT (PE-CONT-001, 2026-12-17, full 61-line read): CLEAN"
       ],
       "associated_tests": [
