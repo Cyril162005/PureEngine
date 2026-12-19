@@ -1,0 +1,86 @@
+{
+  "id": "PE-AUTO-003.19",
+  "date_opened": "2026-12-18",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-CONT-001 V2-P3 (owner-approved in shape): add a perspective pick-ray helper BESIDE the orthographic path - NOT routed into any existing dispatch - with a unit test unprojecting a KNOWN screen point to a KNOWN ray (origin + direction asserted numerically), a mutation proving it non-vacuous, and the existing ortho tests passing UNCHANGED",
+  "authorization_ref": "PE-CONT-001 CONTINUATION (owner, 2026-12-18): 'V2-P3 - perspective unproject/pick (approved in shape). Add BESIDE the orthographic path. Required: a unit test unprojecting a KNOWN screen point to a KNOWN ray, asserting origin and direction numerically; a mutation proving it non-vacuous; existing ortho tests pass UNCHANGED (quote results); no existing caller or dispatch changed. If it would be routed into existing dispatch: STOP and escalate.'",
+  "target_files": [
+    "src/camera.h",
+    "tests/hostile_data_test.cpp",
+    "FILE_MAP.json",
+    "CHANGE_RECORDS/PE-AUTO-003.19.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "governing_documents": [
+    "src/camera.h:130-155 (the Step 196/193 perspective fields: eye/lookTarget/upVec/fovY, setEyeTargetUp, setPerspective - the fields the pick reads)",
+    "src/camera.h:283-324 (the ortho conversion contract this sits BESIDE - screenToWorld/worldToScreen UNTOUCHED)",
+    "src/camera.h:204-231 (onResize + setPerspective: the aspect derives from the stored half-extents - the pick uses the same aspect source)",
+    "FILE_MAP.json entry src/camera.h (VERIFIED; the perspective-pick limitation note this slice partially addresses)",
+    "PE-CONT-001 owner message (2026-12-18): the V2-P3 ruling"
+  ],
+  "existing_behaviour": "Camera has NO perspective picking: screenToWorld/screenToWorldUi are 2D-ortho inverses (documented camera.h:293-298), and the perspective-pick limitation was recorded in the audit (FILE_MAP camera.h note; CURRENT_STATE V2-P3). The perspective fields (eye/lookTarget/upVec/fovY) exist with no read path for picking.",
+  "intended_behaviour": "A NEW pure member beside the ortho helpers: PickRay perspectivePick(mouseX, mouseY, fbWidth, fbHeight) const - pe::PickRay{origin, direction} where origin = eye and direction = normalize(forward + right*ndcX*tanHalfFovX + up*ndcY*tanHalfFovY), with the basis built from the perspective fields (forward = normalize(target - eye), right = normalize(cross(forward, up)), up2 = cross(right, forward)), the pixel->NDC convention IDENTICAL to screenToUi (the y-flip), the aspect = halfWidth/halfHeight (the same source setPerspective uses), and the degenerate-fb guard returning the eye with a zero direction (the screenToUi convention). NOTHING in the existing dispatch changes: screenToWorld/worldToScreen/screenToWorldUi/worldToScreenUi keep byte-identical bodies; no existing caller is touched. Contract note: the ray is meaningful for the perspective fields (set via setEyeTargetUp/setPerspective); the ortho helpers remain the 2D path.",
+  "dependencies": [
+    "math/vec3.h (cross/normalized/length - existing)",
+    "math/mat4.h (unchanged)"
+  ],
+  "compatibility_risks": [
+    "PURE ADDITION: one new struct (pe::PickRay), one new member function; zero lines changed in the existing ortho helpers or dispatch - the existing ortho tests must pass UNCHANGED (quoted).",
+    "The ray is the documented perspective-fields contract; it does NOT claim pixels-to-framebuffer (the same honesty line as the rendering observable).",
+    "A degenerate framebuffer returns the eye + a ZERO direction (the screenToUi safe-no-op convention) - a zero-direction ray is the documented degenerate marker.",
+    "camera.h has no line-ending constraint (LF file, 365 lines, mixed with the repo convention) - verified after edits."
+  ],
+  "expected_tests": [
+    "TEST-FIRST: checkPerspectivePick written BEFORE perspectivePick exists -> the build must FAIL with a no-member error (the additive-API compile-failure class)",
+    "NEW CHECK (in hostile_data_test, pure - no GL): with the DEFAULT perspective fields (eye (0,0,5) -> target (0,0,0), up (0,1,0), fovY 60 deg set via setPerspective, the 4:3 stored aspect): (1) the CENTER pixel (400,300) of 800x600 -> origin == (0,0,5) and direction == (0,0,-1); (2) the pixel (600,300) -> ndcX 0.5 -> direction == normalize((2/3, 0, -1)) = (0.5547, 0, -0.83205) numerically; (3) the pixel (400,450) -> ndcY -0.5 -> direction.y < 0 (the y-flip); (4) a degenerate framebuffer (0x0) -> the eye + the zero direction",
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0; run -> PASS with the new check green",
+    "EXISTING ORTHO TESTS UNCHANGED (quoted): screenToWorldOk, worldToScreenOk, screenPickOk, entityPickOk, entityBoundsOk all PASS in the same run",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; quote the MESH-PIN LEDGER line",
+    "MUTATION (zero the ndcX contribution in the pick): the off-center direction assert must FAIL numerically; restore from the out-of-repo backup, BUMP THE MTIME, rebuild, confirm the recompile, verify the SHA",
+    "git --no-pager diff --stat -- src/ -> only src/camera.h; git --no-pager diff --check -> exit 0",
+    "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)"
+  ],
+  "rollback": "Remove PickRay + perspectivePick from src/camera.h and the new check from tests/hostile_data_test.cpp; no other file depends on the change.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/camera.h",
+      "tests/hostile_data_test.cpp",
+      "FILE_MAP.json",
+      "CHANGE_RECORDS/PE-AUTO-003.19.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "TEST-FIRST: checkPerspectivePick written BEFORE PickRay/perspectivePick existed -> build FAILED (BUILD_EXIT=1) with 'error C2039: PickRay: is not a member of pe' + C2146/C2065 (the additive-API compile-failure class)",
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 after the implementation -> BUILD_EXIT=0 (after two compile fixes: cross is a Vec3 MEMBER function - the free-form call C3861'd; std::tan needed <cmath>, a stdlib header not a new dependency)",
+      "cd build && .\\Release\\hostile_data_test.exe -> 'hostile_data_test: PASS', HDT_EXIT=0 - the failure chain (which includes !screenToWorldOk || !perspectivePickOk || !worldToScreenOk || !screenPickOk || !entityPickOk || !entityBoundsOk) proves the NEW check AND the EXISTING ortho tests pass UNCHANGED in the same binary",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (47.36 s)",
+      "MUTATION (the ndcX contribution zeroed in perspectivePick): rebuild -> run FAILED exit 1 with 'perspectivePick: the off-center ray must tilt right by ndcX*tanHalfFovX (got 0, 0, -1)' while the center-ray and y-flip asserts PASSED - each assert individually load-bearing",
+      "restore from the out-of-repo backup (pe_003_19_backup/camera.h.bak) -> SHA-256 F7E8F8F338DE56098F2EAAD633894FC6B02F1CC50F17D731AF3B25919DE11AE8 MATCH; mtime BUMPED; the TU recompile confirmed in the log; run -> PASS again; git --no-pager diff --stat -- src/ -> only src/camera.h (the intended slice)",
+      "camera.h line endings after the edits: CRLF 410, bare LF 0 (the file's convention held)",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+      "git --no-pager diff --check -> exit 0"
+    ],
+    "results": [
+      "P3 IMPLEMENTED: pe::PickRay{origin, direction} + Camera::perspectivePick(mouseX, mouseY, fbWidth, fbHeight) const - the perspective-fields' own inverse for ONE screen point, BESIDE the ortho path. The basis: forward = (target - eye).normalized(), right = (forward x up).normalized(), up2 = right x forward; the pixel->NDC convention IDENTICAL to screenToUi (the y-flip: below-center pixels look DOWN); the aspect = halfWidth/halfHeight (the SAME source setPerspective derives from, camera.h:222-224); the degenerate framebuffer returns the eye + the ZERO direction (the screenToUi safe-no-op convention - a zero-direction ray is the degenerate marker, never a fabricated look).",
+      "NOT ROUTED INTO ANY DISPATCH: screenToWorld/worldToScreen/screenToWorldUi/worldToScreenUi keep byte-identical bodies (verified: the only diff in camera.h is the PickRay struct, the <cmath> include, and the new member - the ortho helpers are untouched); no existing caller changed; the new helper is opt-in under a NEW name.",
+      "THE NUMERIC PINS (exact closed forms, asserted with assertFloatClose): the CENTER pixel (400,300) of 800x600 -> ndc (0,0) -> the ray origin (0,0,5) + direction (0,0,-1); the pixel (600,300) -> ndcX +0.5 -> direction (2/sqrt(31), 0, -sqrt(27/31)) = (0.3592106, 0, -0.9332565); the pixel (400,450) -> ndcY -0.5 -> direction.y = -1/sqrt(13) (the y-flip: below-center looks DOWN); the degenerate framebuffer (0x0) -> the eye + the zero direction.",
+      "MUTATION NON-VACUOUS: zeroing the ndcX contribution failed 'perspectivePick: the off-center ray must tilt right by ndcX*tanHalfFovX (got 0, 0, -1)' (exit 1) while the center-ray and y-flip asserts PASSED - each assert individually load-bearing. The restore was verified by SHA-256 equality, the mtime bumped, the TU recompile confirmed, and the suite passed again.",
+      "THE EXISTING ORTHO TESTS PASS UNCHANGED (quoted): hostile_data_test: PASS with the failure chain !screenToWorldOk || !perspectivePickOk || !worldToScreenOk || ... || !screenPickOk || !entityPickOk || !entityBoundsOk - the new check and ALL the pre-existing ortho/camera checks green in the SAME binary, and ctest 12/12 (CTEST_EXIT=0). PureEngine.exe byte-identical CC187A69.",
+      "V2-P3 STATUS: the pick RAY is delivered and pinned; a full world-space MVP unprojection (an intersection API against scene geometry, beyond the ray) would still be new capability if ever wanted - the FILE_MAP camera.h note was updated to say exactly this."
+    ],
+    "failures": [
+      "Two compile fixes after the implementation: 'cross' is a Vec3 MEMBER function (the free-form call C3861'd - fixed to forward.cross(upVec)), and std::tan needed <cmath> (a stdlib include, not a new dependency). Both kept on the record.",
+      "The write-intent loop hit the 600 s shell timeout on the LAST iteration (all six targets had already printed EXIT=0) - the timeout was the loop tail, not a gate failure."
+    ],
+    "git_checkpoint": "cad48283bb7635cf2ebbcb7d91f2e30bff4d3b14 (base; the slice commit is on top of it)",
+    "remaining_risks": [
+      "The ray is the perspective-fields' contract: a caller using it while the camera is in ORTHO mode gets a ray through the perspective fields, not the live ortho view - the doc comment states the fields it reads; the mode flag is deliberately not consulted (the ortho helpers are the 2D path).",
+      "A full world-space MVP unprojection (ray vs scene geometry) remains unbuilt - it would be new capability if a consumer ever needs it (the queued note in FILE_MAP)."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

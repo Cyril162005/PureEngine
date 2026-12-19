@@ -45,10 +45,21 @@
 #define PUREENGINE_CAMERA_H
 // Include guard, same pattern as every other project header.
 
+#include <cmath>         // std::tan - the perspective pick's half-fov (PE-CONT-001 P3)
+
 #include "math/vec3.h"   // position state, lookAt inputs
 #include "math/mat4.h"   // lookAt / orthographic builders
 
 namespace pe {
+
+// --- PE-CONT-001 P3 (PE-AUTO-003.19): the perspective pick ray ---
+// The result of perspectivePick: WHERE the ray starts (the eye) and the
+// unit direction it travels. A zero direction marks the degenerate-
+// framebuffer no-op (the screenToUi convention).
+struct PickRay {
+    Vec3 origin;
+    Vec3 direction;
+};
 
 // --- Step 125: screen-to-world conversion core (pure, testable) ---
 // Converts one window/framebuffer PIXEL coordinate into the ortho box's
@@ -321,6 +332,40 @@ public:
                        float fbWidth, float fbHeight) const {
         return worldToScreenUi(worldPos.x - position.x, worldPos.y - position.y,
                                fbWidth, fbHeight);
+    }
+
+    // --- PE-CONT-001 P3 (PE-AUTO-003.19): the perspective pick ray ---
+    // The perspective-fields' own inverse for ONE screen point: WHERE the
+    // ray starts (the eye) and the unit direction through the pixel.
+    // BESIDE the ortho path: screenToWorld/worldToScreen above are the 2D
+    // ortho inverses and are UNTOUCHED — this helper is never routed into
+    // them or they into it. Meaningful for the perspective fields (set via
+    // setEyeTargetUp/setPerspective — the same fields the lit/debug3D view
+    // reads); the pixel->NDC convention is IDENTICAL to screenToUi (the
+    // y-flip: below-center pixels look DOWN), and the aspect source is the
+    // same half-extents setPerspective derives from (camera.h :222-224).
+    // Degenerate framebuffer: the eye + the ZERO direction (screenToUi's
+    // safe-no-op convention) - a zero-direction ray is the degenerate
+    // marker, never a fabricated look.
+    PickRay perspectivePick(float mouseX, float mouseY,
+                            float fbWidth, float fbHeight) const {
+        PickRay ray;
+        ray.origin = eye;
+        if (fbWidth <= 0.0f || fbHeight <= 0.0f) {
+            return ray;   // degenerate: the zero direction marks it
+        }
+        const float ndcX = (mouseX / fbWidth) * 2.0f - 1.0f;
+        const float ndcY = 1.0f - (mouseY / fbHeight) * 2.0f;
+        const Vec3 forward = (lookTarget - eye).normalized();
+        Vec3 right = (forward.cross(upVec)).normalized();
+        const Vec3 up2 = right.cross(forward);
+        const float tanHalfFovY = std::tan(fovY * 0.5f);
+        const float tanHalfFovX = tanHalfFovY * (halfWidth / halfHeight);
+        const Vec3 dir = forward
+            + right * (ndcX * tanHalfFovX)
+            + up2 * (ndcY * tanHalfFovY);
+        ray.direction = dir.normalized();
+        return ray;
     }
 
 private:

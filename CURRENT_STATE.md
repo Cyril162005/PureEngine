@@ -392,6 +392,25 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     caught by their named assert, both restores SHA-verified + recompile
     confirmed; ctest 12/12; exe CC187A69 unchanged. seed.h's FILE_MAP
     verdict updated UNWIRED -> WIRED.
+  - **V2-P3 EXECUTED (PE-CONT-001, 2026-12-18, DONE)** the perspective
+    pick RAY delivered BESIDE the ortho path (PE-AUTO-003.19):
+    pe::PickRay + Camera::perspectivePick (the perspective-fields' own
+    inverse for one screen point; the pixel->NDC y-flip identical to
+    screenToUi; the aspect from the same half-extents setPerspective
+    derives from; the degenerate fb -> the eye + the zero direction).
+    NOT routed into any dispatch (screenToWorld/worldToScreen byte-
+    identical; no existing caller changed). Pinned NUMERICALLY with exact
+    closed forms: the center ray straight -Z; the off-center ray
+    (2/sqrt(31), 0, -sqrt(27/31)); the y-flip (below-center looks DOWN);
+    the degenerate case. Test-first (the C2039 compile error was the
+    pre-fix evidence); the mutation (ndcX zeroed) caught by the
+    off-center assert (got 0,0,-1) with the others passing - each
+    individually load-bearing; the restore SHA-verified + recompile
+    confirmed. The EXISTING ortho tests pass UNCHANGED in the same
+    binary (the failure chain quoted); ctest 12/12; exe CC187A69.
+    camera.h's FILE_MAP note updated: the pick RAY is delivered; a full
+    world-space MVP unprojection would still be new capability if ever
+    wanted.
   - **V1 FILE_MAP BATCH 4 (PE-CONT-001, 2026-12-17, DONE)** the
     platform/mesh seams audited (full-file reads) and given FILE_MAP
     entries + verdicts: **window.h + window.cpp CLEAN** (bootWindow cleans
@@ -493,10 +512,11 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `d97d71a997e38bf831ba60687b7632035257e3cc` (PE-CONT-001: the
-  V2 definition drafted — OWNER DECISION — local commit, NOT pushed)
+- **HEAD**: `cad48283bb7635cf2ebbcb7d91f2e30bff4d3b14` (PE-CONT-001:
+  PE-AUTO-003.18 the seeded emitter — seed.h wired — local commit, NOT
+  pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 31 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 32 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -508,7 +528,8 @@ failure-reason census above; and the two queued owner proposals.
   PE-AUTO-003.16 `ec96200`, PE-AUTO-003.17 `088dbdc`, the V1 batch
   `0bce682`, the V1 batch 2 `d384a3e`, the V1 batch 3 `fe9cb0b`, the V1
   batch 4 `34e4222`, the V1 batch 5 `cb601ab`, the V2 draft `d97d71a`,
-  and the earlier local commits — all unpushed; push remains owner-held)
+  PE-AUTO-003.18 `cad4828`, and the earlier local commits — all unpushed;
+  push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

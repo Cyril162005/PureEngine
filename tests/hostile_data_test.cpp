@@ -3735,6 +3735,74 @@ static bool checkScreenToWorld() {
     return ok;
 }
 
+// --- PE-CONT-001 P3 (PE-AUTO-003.19): the perspective pick ray ---
+// KNOWN screen point -> KNOWN ray, asserted NUMERICALLY (origin +
+// direction), pure camera math (no GL). Geometry of the defaults:
+// eye (0,0,5) -> target (0,0,0) gives forward (0,0,-1), right (+1,0,0),
+// up (0,1,0); fovY 60 deg -> tanHalfFovY = 1/sqrt(3); the stored 4:3
+// half-extents give tanHalfFovX = 4/(3*sqrt(3)). The exact expectations:
+//   center (400,300) of 800x600 -> ndc (0,0) -> the straight -Z ray;
+//   (600,300)  -> ndcX +0.5 -> direction (2/sqrt(31), 0, -sqrt(27/31));
+//   (400,450)  -> ndcY -0.5 -> direction.y = -1/sqrt(13) (the y-FLIP:
+//   below-center pixels look DOWN, matching screenToUi's convention);
+//   degenerate framebuffer -> the eye + the ZERO direction (the
+//   screenToUi safe-no-op convention).
+// BESIDE the ortho path: screenToWorld/worldToScreen are untouched (the
+// ortho pins above stay the 2D contract; the ray is the perspective
+// fields' own inverse, meaningful after setEyeTargetUp/setPerspective).
+static bool checkPerspectivePick() {
+    bool ok = true;
+    pe::Camera cam;
+    cam.setPerspective(1.0472f, 0.1f, 100.0f);   // 60 deg, the defaults
+    cam.setEyeTargetUp(pe::Vec3(0.0f, 0.0f, 5.0f), pe::Vec3(0.0f, 0.0f, 0.0f),
+                       pe::Vec3(0.0f, 1.0f, 0.0f));
+    // 1. The CENTER pixel: the straight -Z ray from the eye.
+    const pe::PickRay center = cam.perspectivePick(400.0f, 300.0f, 800.0f, 600.0f);
+    if (!assertFloatClose(center.origin.x, 0.0f) ||
+        !assertFloatClose(center.origin.y, 0.0f) ||
+        !assertFloatClose(center.origin.z, 5.0f)) {
+        std::cerr << "perspectivePick: the ray origin must be the eye\n";
+        ok = false;
+    }
+    if (!assertFloatClose(center.direction.x, 0.0f) ||
+        !assertFloatClose(center.direction.y, 0.0f) ||
+        !assertFloatClose(center.direction.z, -1.0f)) {
+        std::cerr << "perspectivePick: the center ray must be straight -Z (got "
+                  << center.direction.x << ", " << center.direction.y << ", "
+                  << center.direction.z << ")\n";
+        ok = false;
+    }
+    // 2. The off-center pixel (600,300): ndcX +0.5 -> the exact ray
+    //    (2/sqrt(31), 0, -sqrt(27/31)).
+    const pe::PickRay right = cam.perspectivePick(600.0f, 300.0f, 800.0f, 600.0f);
+    if (!assertFloatClose(right.direction.x, 0.3592106f) ||
+        !assertFloatClose(right.direction.y, 0.0f) ||
+        !assertFloatClose(right.direction.z, -0.9332565f)) {
+        std::cerr << "perspectivePick: the off-center ray must tilt right by ndcX*tanHalfFovX (got "
+                  << right.direction.x << ", " << right.direction.y << ", "
+                  << right.direction.z << ")\n";
+        ok = false;
+    }
+    // 3. The y-FLIP: a pixel BELOW center looks DOWN.
+    const pe::PickRay down = cam.perspectivePick(400.0f, 450.0f, 800.0f, 600.0f);
+    if (!assertFloatClose(down.direction.y, -0.2773501f) ||
+        !assertFloatClose(down.direction.z, -0.9607689f)) {
+        std::cerr << "perspectivePick: below-center must look DOWN, y-flipped like screenToUi (got dy "
+                  << down.direction.y << ", dz " << down.direction.z << ")\n";
+        ok = false;
+    }
+    // 4. Degenerate framebuffer: the eye + the zero direction (no crash).
+    const pe::PickRay deg = cam.perspectivePick(100.0f, 100.0f, 0.0f, 0.0f);
+    if (!assertFloatClose(deg.origin.z, 5.0f) ||
+        !assertFloatClose(deg.direction.x, 0.0f) ||
+        !assertFloatClose(deg.direction.y, 0.0f) ||
+        !assertFloatClose(deg.direction.z, 0.0f)) {
+        std::cerr << "perspectivePick: a degenerate framebuffer must yield the zero direction\n";
+        ok = false;
+    }
+    return ok;
+}
+
 // --- Step 73/83: followLerp contract (headless, pure camera math) ---
 // Exponential approach toward the target with the blend clamped to
 // [0,1]: low-fps frames land ON the target (no overshoot), negative/
@@ -12714,6 +12782,7 @@ int main() {
     const bool audioDeviceLifecycleOk = checkAudioDeviceLifecycle();
     const bool audioPoolRotationOk = checkAudioPoolRotation();
     const bool screenToWorldOk = checkScreenToWorld();
+    const bool perspectivePickOk = checkPerspectivePick();
     const bool worldToScreenOk = checkWorldToScreen();
     const bool entityPickOk = checkEntityPick();
     const bool screenPickOk = checkScreenPick();
@@ -12850,7 +12919,7 @@ int main() {
         !platLevelsOk || !platLandingOk || !platSwitchOk || !platGoalOk ||
         !platClimbOk || !inputEdgesOk ||         !volumeClampOk || !muteToggleOk || !perSoundVolumeOk ||
         !musicVolumeIndepOk || !preInitGuardsOk || !volumeMatrixOk || !audioDeviceLifecycleOk ||
-        !audioPoolRotationOk || !screenToWorldOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !perfBudgetOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !teardownNamesOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
+        !audioPoolRotationOk || !screenToWorldOk || !perspectivePickOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !perfBudgetOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !teardownNamesOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
         // Step 362 pins
         !meshChainOk || !meshCollOk || !meshReloadOk || !meshDupOk || !meshAssignOk ||
         !meshRejectOk || !meshShrinkOk || !meshStartupOk || !meshConflictOk ||
