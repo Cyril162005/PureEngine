@@ -535,10 +535,11 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `af74c1699fcb7badf09a84e529331c87f86ec3f2` (PE-CONT-001:
-  PE-AUTO-003.19 the perspective pick ray — local commit, NOT pushed)
+- **HEAD**: `71cc3168a5241b357594f1f68fff90b9bd0c180c` (PE-CONT-001:
+  PE-AUTO-003.20 the one-protocol perf re-measurement — local commit, NOT
+  pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 33 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -550,8 +551,9 @@ failure-reason census above; and the two queued owner proposals.
   PE-AUTO-003.16 `ec96200`, PE-AUTO-003.17 `088dbdc`, the V1 batch
   `0bce682`, the V1 batch 2 `d384a3e`, the V1 batch 3 `fe9cb0b`, the V1
   batch 4 `34e4222`, the V1 batch 5 `cb601ab`, the V2 draft `d97d71a`,
-  PE-AUTO-003.18 `cad4828`, PE-AUTO-003.19 `af74c16`, and the earlier
-  local commits — all unpushed; push remains owner-held)
+  PE-AUTO-003.18 `cad4828`, PE-AUTO-003.19 `af74c16`,
+  PE-AUTO-003.20 `71cc316`, and the earlier local commits — all unpushed;
+  push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left
