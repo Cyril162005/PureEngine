@@ -411,6 +411,29 @@ HEAD match in write-intent mode (with the self-refresh waiver for this file).
     camera.h's FILE_MAP note updated: the pick RAY is delivered; a full
     world-space MVP unprojection would still be new capability if ever
     wanted.
+  - **V2-P2 EXECUTED (PE-CONT-001, 2026-12-18, DONE — option (b))** the
+    ONE-PROTOCOL re-measurement (PE-AUTO-003.20, tests-only): 15-frame
+    warm-up discarded, 5 runs x 60 frames at fixed dt 1/60, MEDIAN and
+    RANGE per count, SIM and END-TO-END reported separately, the
+    PAIR-SCAN timed alone, through a real headless GL context with the
+    003.16 observable proving the draw pass. **FINDINGS**: (1) **NO
+    END-TO-END BREACH AT 1,000** — the realistic target's E2E median
+    5.83-12.02 ms is UNDER 16.67 ms in every run (the broadphase stays
+    CLOSED per the ruling); (2) the 2,000 STRESS CEILING breaches
+    end-to-end (median 17.31-23.43 ms) — the 2,000-entity datum, not a
+    target; (3) the PAIR SCAN dominates the sim block (~92-99% at both
+    counts); (4) the scan ratio 2.98-5.95x deviates from the ~4x model —
+    a FINDING per the ruling (the scan cost is run-dependent: the
+    overlap-write pattern and cache locality, not a pure pair count).
+    Two measurement defects were caught by the protocol's own numbers
+    and fixed (the SIM label had excluded the scan; a 64x64 stress
+    tilemap had inflated the draw pass 51x beyond the real arena's 80
+    tiles — assets/arcade_arena.txt is 10x8). The end-to-end proof is
+    non-vacuous: skipping the measured drawWorld calls failed
+    framesDrawn (got 30, want 630) and replacing the entity pass with a
+    second tile pass failed entitiesDrawnLastFrame (got 80, want
+    1000/2000); both restores SHA-verified + recompile confirmed.
+    ctest 12/12; exe CC187A69 unchanged.
   - **V1 FILE_MAP BATCH 4 (PE-CONT-001, 2026-12-17, DONE)** the
     platform/mesh seams audited (full-file reads) and given FILE_MAP
     entries + verdicts: **window.h + window.cpp CLEAN** (bootWindow cleans
@@ -512,11 +535,10 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `cad48283bb7635cf2ebbcb7d91f2e30bff4d3b14` (PE-CONT-001:
-  PE-AUTO-003.18 the seeded emitter — seed.h wired — local commit, NOT
-  pushed)
+- **HEAD**: `af74c1699fcb7badf09a84e529331c87f86ec3f2` (PE-CONT-001:
+  PE-AUTO-003.19 the perspective pick ray — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
-- **Ahead/behind**: ahead 32 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
+- **Ahead/behind**: ahead 33 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,
   PE-AUTO-003.5 `53dc7cb`, PE-AUTO-003.6 `90d110f`, PE-AUTO-003.7 `4eeb809`,
@@ -528,8 +550,8 @@ failure-reason census above; and the two queued owner proposals.
   PE-AUTO-003.16 `ec96200`, PE-AUTO-003.17 `088dbdc`, the V1 batch
   `0bce682`, the V1 batch 2 `d384a3e`, the V1 batch 3 `fe9cb0b`, the V1
   batch 4 `34e4222`, the V1 batch 5 `cb601ab`, the V2 draft `d97d71a`,
-  PE-AUTO-003.18 `cad4828`, and the earlier local commits — all unpushed;
-  push remains owner-held)
+  PE-AUTO-003.18 `cad4828`, PE-AUTO-003.19 `af74c16`, and the earlier
+  local commits — all unpushed; push remains owner-held)
 - **Working tree**: clean except ` M assets/hostile_default.txt` (protected),
   the protected `Testing/` tree, the two over-cap governance logs
   (`governance/logs/gate.log`, `governance/logs/preflight_debug.log` — left

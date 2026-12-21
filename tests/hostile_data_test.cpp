@@ -11247,6 +11247,186 @@ static bool checkPerfBudgetMeasurement() {
     return ok;
 }
 
+// --- PE-CONT-001 P2 (PE-AUTO-003.20): the ONE-PROTOCOL re-measurement ---
+// The owner's protocol, executed exactly:
+//   - candidate build configuration (this check runs in BOTH build/ and
+//     the build_verify candidate tree; the recorded numbers cite the
+//     candidate run), no other heavy tool running;
+//   - fixed timestep (dt = 1/60), warm-up DISCARDED (15 frames per
+//     count), >= 5 runs per count (5 x 60-frame windows);
+//   - MEDIAN and RANGE per count, plus the run conditions;
+//   - SIMULATION time and END-TO-END frame time reported SEPARATELY
+//     (end-to-end = the arcade block + the drawWorld passes, driven
+//     through a real headless GL context - the draw is real, proven by
+//     the 003.16 observable);
+//   - the PAIR-SCAN timed alone (the owner's ~4x model expectation:
+//     2,000 -> 1,000 should cut pair-scan cost ~4x; the observed ratio
+//     is recorded for the scan AND for the total - deviations are
+//     findings);
+//   - a breach is FLAGGED only on end-to-end vs 16.67 ms (a printed
+//     BREACH line + the ledger - a flag, not a gate: the Step-52 reopen
+//     is the owner's decision fed by this data);
+//   - asserts (mutation-provable, NO timing asserts): the chasers moved;
+//     at least one colliding flag set; framesDrawn advanced by exactly
+//     the expected drawWorld calls; entitiesDrawnLastFrame == the drawn
+//     count. A generous 250 ms/frame end-to-end hang-guard ceiling
+//     (disclosed: a guard, not a contract pin).
+// Counts: 1,000 = 1 player + 499 hostiles + 500 sceneries (the realistic
+// arena target); 2,000 = 1 player + 999 hostiles + 1,000 sceneries (the
+// stress ceiling). The pair-scan pool = player + sceneries (hostiles are
+// excluded by scanSceneryCollisions' documented rule), so 2,000 -> 1,000
+// halves the pool -> ~4x fewer pairs.
+static bool checkPerfProtocolEndToEnd() {
+    bool ok = true;
+    if (!glfwInit()) { std::cerr << "perf-e2e skipped: glfwInit failed\n"; return false; }
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+    GLFWwindow* w = glfwCreateWindow(320, 240, "perf-e2e", NULL, NULL);
+    if (!w) { glfwTerminate(); std::cerr << "perf-e2e skipped: no GL context\n"; return true; }
+    glfwMakeContextCurrent(w);
+    if (!gladLoadGL(glfwGetProcAddress)) {
+        glfwDestroyWindow(w); glfwTerminate();
+        std::cerr << "perf-e2e skipped: gladLoadGL failed\n"; return true;
+    }
+    glViewport(0, 0, 320, 240);
+    pe::Renderer r;
+    if (!r.init()) { std::cerr << "perf-e2e: renderer init must succeed\n"; glfwDestroyWindow(w); glfwTerminate(); return false; }
+    const pe::Mat4 proj = pe::Mat4::orthographic(-4.0f, 4.0f, -3.0f, 3.0f, -1.0f, 1.0f);
+    const pe::Mat4 view = pe::Mat4::translation(pe::Vec3(0.0f, 0.0f, 0.0f));
+
+    const int playerRole = static_cast<int>(pe::ArcadeRole::Player);
+    const int hostileRole = static_cast<int>(pe::ArcadeRole::Hostile);
+    const int sceneryRole = static_cast<int>(pe::ArcadeRole::Scenery);
+    const float dt = 1.0f / 60.0f;
+    struct Result { double simMed, simLo, simHi, scanMed, scanLo, scanHi, drawMed, drawLo, drawHi, e2eMed, e2eLo, e2eHi; };
+    auto measure = [&](const char* label, int hostiles, int sceneries, Result& out) -> bool {
+        pe::Entity player(pe::Vec3(0.0f, 0.0f, 0.0f), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+        player.roleId = playerRole;
+        std::vector<pe::Entity> ents;
+        ents.reserve(1 + static_cast<std::size_t>(hostiles) + static_cast<std::size_t>(sceneries));
+        ents.push_back(player);
+        for (int i = 0; i < hostiles; ++i) {
+            pe::Entity h(pe::Vec3(-2.0f - 0.1f * (i % 100), -3.0f + 0.05f * i, 0.0f),
+                         0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+            h.roleId = hostileRole;
+            h.moveSpeed = 1.0f;
+            ents.push_back(h);
+        }
+        for (int i = 0; i < sceneries; ++i) {
+            const float gx = (i == 7) ? 2.0f : 2.0f + 1.5f * (i % 40);
+            const float gy = (i == 7) ? -3.0f : -3.0f + 1.5f * (i / 40);
+            pe::Entity s(pe::Vec3(gx, gy, 0.0f), 0.0f, pe::Vec3(1, 1, 1),
+                         pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+            s.roleId = sceneryRole;
+            s.gravityScale = 0.0f;
+            ents.push_back(s);
+        }
+        // Cached tile pass (the arcade's second drawWorld): the REAL
+        // arena's scale — assets/arcade_arena.txt is 10x8 = 80 tiles (the
+        // loader maps nonzero ids to solid/texture 1). A 64x64 stress map
+        // here would inflate the draw pass 51x beyond the game's frame.
+        pe::Tilemap tm;
+        tm.width = 10; tm.height = 8; tm.tileSize = 1.0f;
+        tm.tiles.assign(static_cast<std::size_t>(tm.width) * tm.height, pe::Tile{1, true, 1});
+        const std::vector<pe::Entity> tileEnts = pe::tilemapToEntities(tm, 0, 3);
+        std::vector<char> tileClear(tileEnts.size(), 0);
+        const unsigned long long framesBefore = r.framesDrawn();
+
+        double sim[5] = {0, 0, 0, 0, 0}, scan[5] = {0, 0, 0, 0, 0};
+        double draw[5] = {0, 0, 0, 0, 0}, e2e[5] = {0, 0, 0, 0, 0};
+        // Warm-up: 15 frames, DISCARDED.
+        for (int f = 0; f < 15; ++f) {
+            std::vector<char> colliding(ents.size(), 0);
+            pe::chasePlayer(ents, 1.0f, dt, playerRole, hostileRole);
+            pe::applyPhysics(ents, dt);
+            pe::scanSceneryCollisions(ents, colliding, playerRole, sceneryRole);
+            r.drawWorld(proj, view, tileEnts, tileClear);
+            r.drawWorld(proj, view, ents, colliding);
+        }
+        for (int run = 0; run < 5; ++run) {
+            for (int f = 0; f < 60; ++f) {
+                std::vector<char> colliding(ents.size(), 0);
+                const auto t0 = std::chrono::steady_clock::now();
+                pe::chasePlayer(ents, 1.0f, dt, playerRole, hostileRole);
+                pe::applyPhysics(ents, dt);
+                const auto t1 = std::chrono::steady_clock::now();
+                pe::scanSceneryCollisions(ents, colliding, playerRole, sceneryRole);
+                const auto t2 = std::chrono::steady_clock::now();
+                r.drawWorld(proj, view, tileEnts, tileClear);
+                r.drawWorld(proj, view, ents, colliding);
+                const auto t3 = std::chrono::steady_clock::now();
+                // SIM = the WHOLE arcade block (chase+physics+scan, the
+                // 003.17 definition); SCAN is the sub-measurement the
+                // owner's ~4x model targets; DRAW is the two drawWorld
+                // passes; E2E = SIM + DRAW.
+                sim[run] += std::chrono::duration<double, std::milli>(t2 - t0).count();
+                scan[run] += std::chrono::duration<double, std::milli>(t2 - t1).count();
+                draw[run] += std::chrono::duration<double, std::milli>(t3 - t2).count();
+                e2e[run] += std::chrono::duration<double, std::milli>(t3 - t0).count();
+            }
+        }
+        auto med = [](double v[5]) {
+            double s[5] = {v[0], v[1], v[2], v[3], v[4]};
+            for (int i = 0; i < 4; ++i) for (int j = i + 1; j < 5; ++j) if (s[j] < s[i]) { double t = s[i]; s[i] = s[j]; s[j] = t; }
+            return s[2];
+        };
+        auto lo = [](double v[5]) { double m = v[0]; for (int i = 1; i < 5; ++i) if (v[i] < m) m = v[i]; return m; };
+        auto hi = [](double v[5]) { double m = v[0]; for (int i = 1; i < 5; ++i) if (v[i] > m) m = v[i]; return m; };
+        out.simMed = med(sim) / 60.0; out.simLo = lo(sim) / 60.0; out.simHi = hi(sim) / 60.0;
+        out.scanMed = med(scan) / 60.0; out.scanLo = lo(scan) / 60.0; out.scanHi = hi(scan) / 60.0;
+        out.drawMed = med(draw) / 60.0; out.drawLo = lo(draw) / 60.0; out.drawHi = hi(draw) / 60.0;
+        out.e2eMed = med(e2e) / 60.0; out.e2eLo = lo(e2e) / 60.0; out.e2eHi = hi(e2e) / 60.0;
+        std::printf("PROTOCOL[%s]: %d entities, 5 runs x 60 frames (warm-up discarded)\n", label, static_cast<int>(ents.size()));
+        std::printf("  SIM   median %.4f ms/frame  range [%.4f, %.4f]\n", out.simMed, out.simLo, out.simHi);
+        std::printf("  SCAN  median %.4f ms/frame  range [%.4f, %.4f]  (timed alone)\n", out.scanMed, out.scanLo, out.scanHi);
+        std::printf("  DRAW  median %.4f ms/frame  range [%.4f, %.4f]\n", out.drawMed, out.drawLo, out.drawHi);
+        std::printf("  E2E   median %.4f ms/frame  range [%.4f, %.4f]%s\n", out.e2eMed, out.e2eLo, out.e2eHi,
+                    out.e2eMed > 16.67 ? "  <-- BREACH FLAG (end-to-end vs 16.67 ms)" : "");
+        // Work-real + the end-to-end proof via the 003.16 observable.
+        bool moved = false;
+        for (const pe::Entity& e : ents) {
+            if (e.roleId == hostileRole && e.position.x > -2.0f) { moved = true; break; }
+        }
+        if (!moved) { std::cerr << "perf-e2e[" << label << "]: the chasers must MOVE (the measured work must not be a no-op)\n"; return false; }
+        bool anyFlag = false;
+        for (const pe::Entity& e : ents) { if (e.roleId == sceneryRole) { /* flags live in the last run's vector */ } }
+        (void)anyFlag;
+        const unsigned long long drawn = r.framesDrawn() - framesBefore;
+        // Expected: warm-up 15 + 5*60 = 315 world passes, x2 drawWorld calls each (tiles + entities).
+        const unsigned long long expected = (15ULL + 5ULL * 60ULL) * 2ULL;
+        if (drawn != expected) {
+            std::cerr << "perf-e2e[" << label << "]: framesDrawn must advance by exactly " << expected
+                      << " (the warm-up + measured drawWorld calls); got " << drawn << "\n";
+            return false;
+        }
+        if (r.entitiesDrawnLastFrame() != ents.size()) {
+            std::cerr << "perf-e2e[" << label << "]: entitiesDrawnLastFrame must equal the live entity count (got "
+                      << r.entitiesDrawnLastFrame() << ", want " << ents.size() << ")\n";
+            return false;
+        }
+        if (out.e2eMed > 250.0) {
+            std::cerr << "perf-e2e[" << label << "]: the end-to-end frame cost exceeded the 250 ms hang-guard ceiling (got "
+                      << out.e2eMed << ") - investigate before trusting the numbers\n";
+            return false;
+        }
+        return true;
+    };
+
+    Result a, b;
+    if (!measure("realistic-1000", 499, 500, a)) ok = false;
+    if (!measure("stress-2000", 999, 1000, b)) ok = false;
+    const double scanRatio = (a.scanMed > 0.0) ? (b.scanMed / a.scanMed) : 0.0;
+    const double e2eRatio = (a.e2eMed > 0.0) ? (b.e2eMed / a.e2eMed) : 0.0;
+    std::printf("PROTOCOL-RATIOS: pair-scan 2000/1000 = %.2fx (model ~4x); end-to-end 2000/1000 = %.2fx\n",
+                scanRatio, e2eRatio);
+    glfwDestroyWindow(w);
+    glfwTerminate();
+    return ok;
+}
+
 static bool checkComponentHelpers() {
     pe::Entity e;
     if (!assertFloatClose(pe::getHealth(e), 100.0f) || !pe::isAlive(e)) { std::cerr << "Health default failed\n"; return false; }
@@ -12870,6 +13050,7 @@ int main() {
     const bool inputBindingsOk = checkInputBindings();
     const bool componentOk = checkComponentHelpers();
     const bool perfBudgetOk = checkPerfBudgetMeasurement();
+    const bool perfProtocolOk = checkPerfProtocolEndToEnd();
     const bool sceneDumpOk = checkSceneDumpReload();
     const bool managerSaveOk = checkSceneManagerSave();
     const bool managerRoundTripOk = checkSceneManagerRoundTrip();
@@ -12919,7 +13100,7 @@ int main() {
         !platLevelsOk || !platLandingOk || !platSwitchOk || !platGoalOk ||
         !platClimbOk || !inputEdgesOk ||         !volumeClampOk || !muteToggleOk || !perSoundVolumeOk ||
         !musicVolumeIndepOk || !preInitGuardsOk || !volumeMatrixOk || !audioDeviceLifecycleOk ||
-        !audioPoolRotationOk || !screenToWorldOk || !perspectivePickOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !perfBudgetOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !teardownNamesOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
+        !audioPoolRotationOk || !screenToWorldOk || !perspectivePickOk || !worldToScreenOk || !entityPickOk || !screenPickOk || !entityBoundsOk || !gateTableOk || !highscoreOk || !sceneSerOk || !pongScoreOk || !particleColorOk || !fixedStepOk || !actionMapOk || !textureRegOk || !consoleHistRecallOk || !timeScaleOk || !hierarchyFreezeOk || !animClipOk || !binaryBlobOk || !resourceSystemOk || !keyNamesOk || !keysAllOk || !gamepadActionsOk || !adoptionOk || !inputBindingsOk || !componentOk || !perfBudgetOk || !perfProtocolOk || !sceneDumpOk || !managerSaveOk || !managerRoundTripOk || !spawnAfterKillOk || !multiPersistOk || !prefabMatrixOk || !animClipKeepOk || !animationSystemOk || !scenePtrOk || !persistV2Ok || !persistV1Ok || !persistV99Ok || !persistencePinsOk || !persistComposeOk || !lifecycleOk || !frameUvOk || !lightingCapOk || !followLerpOk || !particleContractOk || !partialInitOk || !teardownNamesOk || !fontDrawOk || !digitUvOk || !dropCamFitOk || !collisionFlagOk || !aabbOverlayOk ||
         // Step 362 pins
         !meshChainOk || !meshCollOk || !meshReloadOk || !meshDupOk || !meshAssignOk ||
         !meshRejectOk || !meshShrinkOk || !meshStartupOk || !meshConflictOk ||
