@@ -1,0 +1,196 @@
+{
+  "id": "PE-SAG-001-A",
+  "record_version": 1,
+  "date_opened": "2026-12-21",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-SAG-001 System A: the deterministic emission system - make particle emission reproducible end-to-end from a caller-owned seed, integrated with the real game consumers where the CMake and FILE_MAP surfaces allow. Operates UNDER PE-CONT-001 (never concludes it); all PE-CONT-001 protections and discipline remain in force. Completion gates a-k (subsystems implemented/excluded, contracts recorded, integration tested, external contracts tested, failure paths tested, full ctest green with the ledger line quoted, mutation-proven asserts with recompile proof, existing systems unchanged, perf under the standing protocol, mentor review of the actual diff, no hidden critical defect). Statuses never blended.",
+  "authorization_ref": "PE-SAG-001 (owner, 2026-12-21): 'In shape and available: game-side RNG consumers of the wired seed.h.' + 'MAIN AGENT - owns System A: 1. Build the dependency graph from the ACTUAL repository... 2. Select the next eligible system; justify against blockers and graph... 3. Define responsibilities, boundaries, interfaces, ownership, acceptance criteria. Register the change record BEFORE any write; map targets; run preflight write-intent. 4. Implement additively; preserve verified interfaces; no CMake, no new dependencies.' PE-CONT-001 ANTI-ESCALATION (owner, 2026-12-18): 'If a change is additive, opt-in, breaks no interface, changes no verified behaviour, touches no CMake, adds no dependency and no owner-reserved surface: implement it, do not ask.'",
+  "target_files": [
+    "CHANGE_RECORDS/PE-SAG-001-A.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md",
+    "FILE_MAP.json",
+    "src/main.cpp",
+    "tests/seed_test.cpp"
+  ],
+  "subsystems": [
+    {
+      "id": "A1",
+      "name": "the Rng core",
+      "files": ["src/seed.h", "src/seed.cpp"],
+      "responsibility": "deterministic xoshiro256** streams from 64-bit seeds; splitMix64 mixing; order-independent deriveSeed(master, stableId); the owned nextFloat01 [0,1) mapping",
+      "status": "VERIFIED",
+      "evidence": "Step 350 (the five pins + the reference-vector cross-check); WIRED 003.18; the FILE_MAP seed.h entry"
+    },
+    {
+      "id": "A2",
+      "name": "the emitter",
+      "files": ["src/particles.h"],
+      "responsibility": "emit() (the std::rand default, byte-identical since 003.18) + emitSeeded() (the caller-owned Rng twin, the MUST-STAY-IN-SYNC parallel body) + updateParticles + particlesToEntities; drop-newest cap; dt<=0 no-ops",
+      "status": "VERIFIED",
+      "evidence": "PE-AUTO-003.18 (the owner capture protocol byte-identical; M-1/M-2 mutations; ctest 12/12)"
+    },
+    {
+      "id": "A3",
+      "name": "the consumer integration",
+      "files": ["tests/seed_test.cpp"],
+      "responsibility": "the arcade's EXACT dust-emitter configuration (main.cpp:1883-1891: spawnRate 3.0, speed 0.5-1.0, life 0.3-0.6, size 0.1, cap 10) as the representative consumer double (gate d allows doubles), driven through emitSeeded with deriveSeed-derived streams: cross-run determinism, the cap under burst, failure paths (dt<=0, spawnRate<=0), and an emit-vs-emitSeeded cost datum",
+      "status": "NOT STARTED"
+    },
+    {
+      "id": "A4",
+      "name": "the real consumer wiring",
+      "files": ["src/main.cpp"],
+      "responsibility": "an OPT-IN seed for the arcade dust emitter (main.cpp:1882-1896): unset -> the std::rand path byte-identical (the Step-110 behavior unchanged); set -> emitSeeded with an arcade-owned Rng derived via deriveSeed. The exact opt-in surface (the existing debug console vs a split-off remainder) is decided at implementation from console.h's ACTUAL surface; if it needs more than an additive command, the subsystem SPLITS with the exact clause recorded",
+      "status": "NOT STARTED"
+    },
+    {
+      "id": "A5",
+      "name": "the second-game consumer (platformer burst)",
+      "files": [],
+      "responsibility": "a seeded burst path for the platformer's direct spawnParticle usage",
+      "status": "NOT APPLICABLE",
+      "evidence": "DOUBLE-BLOCKED, escalated as OWNER DECISION REQUIRED: (1) games/platformer/platformer.cpp would need seed.cpp linked (emitSeeded->nextFloat01 is defined in seed.cpp - seed.h is declarations-only, the .h/.cpp split) but the Platformer CMake target does not compile seed.cpp (the PureEngine/pe_core/seed_test/noise_test/tilemap_gen_test/fbm_test targets do; CMakeLists.txt) - a CMake edit, which the NEVER-list forbids; (2) games/ has NO FILE_MAP mapping (72 entries, zero games/ paths) so write-intent would fail. Specialist B investigates the exact contract for the owner package."
+    }
+  ],
+  "contracts": [
+    {
+      "id": "C1",
+      "name": "the Rng stream",
+      "provider": "src/seed.h + src/seed.cpp (pe::Rng, pe::deriveSeed, pe::splitMix64)",
+      "consumers": ["src/particles.h (emitSeeded)", "src/noise.h", "src/tilemap_gen.h", "tests/seed_test.cpp"],
+      "responsibility": "a deterministic uint64/float01 stream from a fixed 64-bit seed; order-independent per-system derivation",
+      "data_ownership": "the Rng instance is OWNED BY THE CALLER (the gamepad.h snapshot-ownership style); the foundation holds no global state",
+      "lifecycle_init": "construct with a seed (the SplitMix64 expansion); copyable (a state copy is a stream copy)",
+      "failure_behaviour": "a total function - no failure paths; degenerate uses are the caller's guard",
+      "cleanup": "none (no resources)",
+      "dependencies": ["<cstdint> only"],
+      "required_tests": "the five Step-350 pins (golden/determinism/order/independence/range) - EXISTING in tests/seed_test.cpp",
+      "status": "EXISTING"
+    },
+    {
+      "id": "C2",
+      "name": "the seeded emission",
+      "provider": "src/particles.h (emitSeeded)",
+      "consumers": ["game code owning an Emitter + an Rng (planned: the main.cpp dust emitter, A4); tests/seed_test.cpp"],
+      "responsibility": "the IDENTICAL accumulator/skip/drop-newest/cap logic as emit() with the per-spawn unit drawn from rng.nextFloat01(); the default emit() stays the std::rand path",
+      "data_ownership": "the caller owns the Emitter, the Rng AND the pool vector; the emitter stores neither the Rng nor the pool",
+      "lifecycle_init": "per-call; the only state is the emitter accumulator (caller-owned)",
+      "failure_behaviour": "dt<=0 or spawnRate<=0: no-op; the cap: drop-newest with the budget unit consumed (pinned 003.18)",
+      "cleanup": "none (caller-owned pool)",
+      "dependencies": ["C1 (the Rng stream)", "the seed.h include (declarations; seed.cpp must be linked - the platformer blocker, A5)"],
+      "required_tests": "the 003.18 pins (same-seed identity, different-seed difference, cap) + the M-1/M-2 mutations - EXISTING",
+      "status": "EXISTING"
+    },
+    {
+      "id": "C3",
+      "name": "the consumer-integration contract (representative double)",
+      "provider": "the System A test harness (tests/seed_test.cpp)",
+      "consumers": ["the owner review (the Part A package)"],
+      "responsibility": "prove the A1+A2 integration reproduces a real game emitter's behavior deterministically: the arcade's EXACT dust config as the documented double",
+      "data_ownership": "test-local",
+      "lifecycle_init": "per-test",
+      "failure_behaviour": "asserts name the failing contract (determinism / cap / guard)",
+      "cleanup": "none",
+      "dependencies": ["C1", "C2"],
+      "required_tests": "cross-run identity (two same-seeded runs bit-exact), the cap under a burst, the dt<=0/spawnRate<=0 guards, the emit-vs-emitSeeded cost datum",
+      "status": "PROPOSED"
+    },
+    {
+      "id": "C4",
+      "name": "the real-consumer opt-in (arcade dust seed)",
+      "provider": "src/main.cpp (the arcade loop)",
+      "consumers": ["the arcade's dust emitter path"],
+      "responsibility": "an opt-in seed: unset -> the std::rand emit() path byte-identical (the Step-110 behavior unchanged, proven by the 003.18 capture-protocol class); set -> emitSeeded with an arcade-owned Rng from deriveSeed(seed, \"arcade-dust\")",
+      "data_ownership": "the seed variable and the Rng are arcade-TU statics; the game owns them",
+      "lifecycle_init": "the Rng is (re)constructed when the seed is set",
+      "failure_behaviour": "an unset/zero seed means the default path (no failure mode)",
+      "cleanup": "none",
+      "dependencies": ["C1", "C2", "the exact opt-in surface decided from console.h's ACTUAL command surface"],
+      "required_tests": "the default-path equivalence (the 003.18 capture protocol class: the dust behavior byte-identical with the seed unset) + the seeded determinism through the real config",
+      "status": "PROPOSED"
+    },
+    {
+      "id": "C5",
+      "name": "the second-game consumer (platformer burst)",
+      "provider": "src/particles.h",
+      "consumers": ["games/platformer/platformer.cpp spawnBurst (:105-110, :537, :559)"],
+      "responsibility": "a seeded burst for the platformer",
+      "data_ownership": "the platformer would own the Rng + pool",
+      "lifecycle_init": "per-burst",
+      "failure_behaviour": "as C2",
+      "cleanup": "none",
+      "dependencies": ["seed.cpp in the Platformer CMake target (FORBIDDEN by the NEVER-list)", "a games/ FILE_MAP mapping (absent)"],
+      "required_tests": "would mirror C3",
+      "status": "OWNER DECISION REQUIRED",
+      "blocker": "DOUBLE-BLOCKED: the Platformer target does not compile seed.cpp (a CMake edit - the NEVER-list forbids) and games/ is unmapped in FILE_MAP (write-intent would fail). Specialist B documents the exact contract for the owner package.",
+      "specialist_B_finding": "DECISIVE (VERIFIED, session ses_d68f55072ffeWAeiN7t7PHlnVv): the platformer burst is ALREADY DETERMINISTIC - the fan angle is a pure function of the loop index (platformer.cpp:108-109: angle = s * 2pi / count) and speed/life/size are caller constants - there is NO randomness to seed, so a seeded burst would change nothing today; the only link-time fact: all Rng/deriveSeed/splitMix64 definitions are out-of-line in seed.cpp (seed.cpp:17-78), so a platformer TU calling emitSeeded compiles (the declarations reach it transitively via particles.h:51) and fails at LINK without seed.cpp in the target (CMakeLists.txt:497-502: platformer.cpp + window.cpp + stb_impl.cpp + glad only); spawnParticle is cap-less by DOCUMENTED intent ('the cap belongs to emit(); the game owns pools it fills by hand', particles.h:76-78) - NO Emitter-boundary conflict; the pool is function-local in main() (:188), game-owned, aged by updateParticles (:537), never explicitly cleared (aging is the only removal). The owner's two decisions if A5 is ever revived: (1) seed.cpp into the Platformer target OR link pe_core (no header-only alternative exists - verified), or accept the burst's existing determinism as sufficient (a legitimate N/A verdict); (2) a games/ FILE_MAP mapping before any write."
+    },
+    {
+      "id": "C6",
+      "name": "the stream-derivation convention (shared with the proc-gen chain)",
+      "provider": "pe::deriveSeed (seed.h)",
+      "consumers": ["noise.h", "tilemap_gen.h", "the emission system (C4's deriveSeed use)"],
+      "responsibility": "order-independent per-system stream derivation from one master seed + stable literal ids",
+      "data_ownership": "each consumer derives and owns its own stream; no sharing",
+      "lifecycle_init": "a pure function per call",
+      "failure_behaviour": "none (pure)",
+      "cleanup": "none",
+      "dependencies": ["C1"],
+      "required_tests": "the Step-350 order-independence pin - EXISTING",
+      "status": "EXISTING",
+      "note": "Specialist C VERDICT (VERIFIED, session ses_d68f55070ffeI33r0xFmEslX0R): NO CONFLICT - the proc-gen chain is a stricter, stateless specialization of C2: noise.h takes the seed BY VALUE ('no Rng&, no state, no globals', noise.h:9-11) and stores nothing (latticeHash2D is a pure splitMix64 fold, noise.cpp:34-47); tilemap_gen.h derives per-call locals once with the DISTINCT registered ids 'tilemap' (:78) and 'tilemap-fbm' (:153); ZERO Rng objects exist anywhere in src/ outside the class definition; the float mapping is duplicated byte-identically (noise.cpp:25-30 toUnit01 == seed.cpp:55-60 nextFloat01) with the contract named in the comment. THE ID REGISTRY (all 29 deriveSeed occurrences grepped): production 'tilemap' + 'tilemap-fbm'; second-level private 'fbm-octave-1..7' + '' (noise.cpp:76-79, applied to the caller's stream, never a master); tests-only 'terrain' + 'noise'. 'arcade-dust' (C4) is FREE. RECORDED EDGES: deriveSeed(master, nullptr) == deriveSeed(master, '') (both hash to the bare FNV offset basis, seed.cpp:63-69) - never pass nullptr, never register ''; the duplicated float mapping is a second MUST-STAY-IN-SYNC pair (noise.cpp:25-30 <-> seed.cpp:55-60). PROPOSED UNIFIED RULES R1-R5 (owner approval pending): R1 two legal stream patterns only ((a) consumer-owned stream - a callee may take Rng& for one call, never store/copy/retain it, never construct from a hardcoded seed; (b) derived-seed pure function - seed by value, no state, derive sub-streams inside the call); NO type may hold an Rng member; R2 the id registry lives in THIS record (the list above; new consumers check it before landing; lowercase-hyphen feature names, never per-entity/per-frame); R3 second-level derivations use private literal tables and document their level; R4 the float mapping is single-owner (seed.cpp:55-60) - any duplication carries the contract comment and changes are mirrored in the same step; R5 every new consumer lands the three determinism pins (same-input bit-identity incl. interleaving, id-distinctness vs the nearest registered neighbor, same-seed/same-config pool identity)."
+    }
+  ],
+  "specialist_investigations": [
+    {
+      "specialist": "B",
+      "system": "the platformer consumer (connected system)",
+      "session": "ses_d68f55072ffeWAeiN7t7PHlnVv",
+      "mode": "read-only; no builds; no worktree needed this turn (no prototype compilation); report returned as text (the gate blocks unmapped report files; the no-bypass rule makes the in-conversation report the deliverable)",
+      "verdict": "no contract conflict; A5 stays NOT APPLICABLE (double-blocked AND vacuous - the burst has no randomness to seed); the proposed contract + the two owner decisions are recorded in C5",
+      "incompatibility_with_other_specialists": "none (B's consumer would use C-rule R1 pattern (a) with the registered id 'platformer-burst')"
+    },
+    {
+      "specialist": "C",
+      "system": "the procedural-generation chain (fellow seed.h consumer)",
+      "session": "ses_d68f55070ffeI33r0xFmEslX0R",
+      "mode": "read-only; no builds; no worktree needed this turn; report returned as text",
+      "verdict": "NO CONFLICT with C2 - the chain is a stricter stateless specialization; the id registry enumerated; 'arcade-dust' free; the R1-R5 unified rules PROPOSED (in C6) for owner approval",
+      "incompatibility_with_other_specialists": "none"
+    }
+  ],
+  "escalation_rule": "If two specialists propose INCOMPATIBLE contracts, BOTH are recorded in this file with the exact incompatibility named, and the decision escalates to the owner. Specialists recommend; only the owner approves (a contract moves PROPOSED -> OWNER-APPROVED only by an owner ruling recorded here).",
+  "existing_behaviour": "The only production emit() call is the arcade dust emitter (main.cpp:1895). emitSeeded/Rng have zero production callers (003.18 landed the seeded twin + pins; the wiring stopped at the boundary). The platformer spawns particles directly (spawnParticle :110), bypassing the Emitter.",
+  "intended_behaviour": "System A completes the emission system: contracts recorded (this file), the consumer integration proven (A3), the real consumer wired opt-in (A4, shape-gated), the second-game blocker escalated with evidence (A5), gates a-k applied to the new subsystems, one consolidated owner package (Part A + Part B), then the owner-review boundary.",
+  "dependencies": ["seed.h/seed.cpp (A1)", "particles.h (A2)", "the existing debug console (A4's candidate surface)"],
+  "compatibility_risks": [
+    "A4 touches src/main.cpp (an ACCEPTED file): the opt-in branch must keep the unset behavior byte-identical - verified by the capture-protocol class before commit",
+    "A4's opt-in surface may exceed an additive console command (console.h's actual surface decides) - then A4 SPLITS with the clause recorded rather than growing scope",
+    "No CMake edits anywhere (the NEVER-list): A5 is recorded NOT APPLICABLE instead of being forced",
+    "The mission record (PE-AUTO-003.json) carries only a one-line summary per the 003.18 lesson - long evidence lives in this per-system record"
+  ],
+  "expected_tests": [
+    "GATE (c) integration: the seed_test A3 checks (the arcade dust double through emitSeeded) green",
+    "GATE (d) external contracts: the representative double asserts the real consumer config; A4 (if landed) adds the real-consumer default-path equivalence",
+    "GATE (e) failure paths: the dt<=0 / spawnRate<=0 / cap guards asserted by name on the seeded path",
+    "GATE (f) full ctest green, the MESH-PIN LEDGER line quoted, zero silent skips",
+    "GATE (g) every new assert mutation-proven: the named assert fails, the restore is SHA-verified, the mtime bumped, the recompile confirmed in the log",
+    "GATE (h) existing verified systems unchanged: the 12/12 suite, the exe CC187A69, the hostile_data_test PASS",
+    "GATE (i) perf: the emit-vs-emitSeeded cost datum (the standing protocol class) recorded",
+    "GATE (j) mentor: a reviewer subagent (or a stranger-class disk re-read) over the ACTUAL diff; the verdict recorded; a rejection blocks the commit",
+    "GATE (k) no critical defect behind a green build: the A5 blocker + the C4 surface decision are ON the record, not hidden"
+  ],
+  "rollback": "Revert the slice commits (local, unpushed); the contract record carries the subsystem statuses - a rollback moves A3/A4 back to NOT STARTED, A5 stays NOT APPLICABLE.",
+  "status": "IN_PROGRESS",
+  "post_execution": {
+    "files_changed": [],
+    "verification_commands": [],
+    "results": [],
+    "failures": [],
+    "git_checkpoint": "6a7c68ff6adfcaf126116303bc692eed10417b53",
+    "remaining_risks": [],
+    "final_status": "IN_PROGRESS"
+  }
+}

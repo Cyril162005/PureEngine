@@ -535,8 +535,8 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `71cc3168a5241b357594f1f68fff90b9bd0c180c` (PE-CONT-001:
-  PE-AUTO-003.20 the one-protocol perf re-measurement — local commit, NOT
+- **HEAD**: `6a7c68ff6adfcaf126116303bc692eed10417b53` (PE-CONT-001:
+  the ledger pointer updated to the 003.20 commit — local commit, NOT
   pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
@@ -616,3 +616,99 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
 - Change authorizations: CHANGE_RECORDS/
 - Owner records: governance/owner_records/
 - Gate log: governance/logs/gate.log
+
+## PE-SAG-001 — parallel system development (ACTIVE, 2026-12-21)
+
+- **INSTRUCTION (owner, 2026-12-21)**: PE-SAG-001 operates UNDER PE-CONT-001
+  (never concludes it). The development unit is ONE SYSTEM with its subsystems
+  integrated; the main agent owns System A; specialists investigate connected
+  systems in isolation under five hard limits (no parallel builds — requests
+  queue through the main agent; no shared-record writes — only the main agent
+  writes CURRENT_STATE.md/FILE_MAP.json/CHANGE_RECORDS/; isolated worktrees
+  OUTSIDE the repo on proto/* branches, specialists never commit/merge/push;
+  no gate bypass — edit/write tools only; prototype results are agent-reported
+  until the main agent re-runs them). One versioned main-agent-owned contract
+  record. Completion gates a–k. Owner package Part A (System A) + Part B
+  (connected systems). Stop at the owner-review boundary; PE-CONT-001 stays
+  open.
+- **PREFLIGHT (2026-12-21)**: HEAD `6a7c68ff6adfcaf126116303bc692eed10417b53`
+  (the ledger pointer updated to the 003.20 commit `71cc316`), ahead 35,
+  behind 0, unpushed; status clean except the standing churn
+  (hostile_default.txt unstaged — expected, never staged; governance logs;
+  Testing/ + build_verify/ untracked). Protected hashes: shipped exe
+  `CC187A69…` UNCHANGED; candidate `F64887A88554AFBA…` INTACT (an earlier
+  "False" was a broken check expression, corrected). Free disk 29.40 GB
+  (>= 5 GB for worktrees); free RAM ~0.7–1.7 GB (one heavy tool, /m:1).
+  Gate note: the pointer had lagged git HEAD by the pointer commit itself
+  (the recorded HEAD said `71cc316`); refreshed under the CURRENT_STATE
+  self-refresh waiver before any other write — the gate fail-closed FIRST,
+  as designed.
+- **AGENT CAPABILITY DISCOVERY (honest)**: the subagent tool IS installed and
+  a launch SUCCEEDED (explore session `ses_d6932bae4ffevp6S2bsc8TQBs9`,
+  completed): the particle/seed consumer census returned in full. Parallel
+  research IS available; parallel BUILDS remain forbidden (one heavy tool);
+  specialist builds queue through the main agent.
+- **THE CENSUS (facts from the successful launch + reads)**: the ONLY
+  production `emit()` call is the arcade dust emitter (src/main.cpp:1895,
+  setup :1883-1891, Step 110); `emitSeeded` has ZERO production callers;
+  `pe::Rng` has ZERO references outside tests; seed.h consumers:
+  particles.h:51, tilemap_gen.h:36, noise.h:40; the platformer spawns
+  particles DIRECTLY (spawnParticle :110, updateParticles :537,
+  particlesToEntities :559 — it bypasses the Emitter); pong has no particles;
+  simulation.h has no particles; CMake targets compiling seed.cpp:
+  PureEngine :84, pe_core :346, seed_test :400, noise_test :416,
+  tilemap_gen_test :429, fbm_test :448; the Pong/Platformer targets do NOT
+  compile seed.cpp. seed.h is DECLARATIONS-ONLY (the .h/.cpp split; Rng
+  defined in seed.cpp), so any NEW consumer TU needs seed.cpp linked.
+- **SYSTEM A SELECTED: the deterministic emission system** (the owner's "in
+  shape and available: game-side RNG consumers of the wired seed.h" hint; the
+  only eligible full system — every other candidate is blocked, see the
+  hard-stop candidate table above). Registered as
+  CHANGE_RECORDS/PE-SAG-001-A.json (version 1, IN_PROGRESS; contracts C1–C6;
+  write-intent EXIT=0 on all six mapped targets). Subsystems (5/5, statuses
+  never blended): **A1 the Rng core** — VERIFIED (Step 350; wired 003.18);
+  **A2 the emitter** — VERIFIED (003.18); **A3 the consumer integration**
+  (tests/seed_test.cpp: the arcade's EXACT dust config as the representative
+  double — gate (d) allows doubles) — NOT STARTED; **A4 the real consumer
+  wiring** (src/main.cpp: an opt-in dust seed; unset -> byte-identical
+  std::rand; the exact surface decided from console.h's ACTUAL command set,
+  else A4 SPLITS with the clause) — NOT STARTED; **A5 the second-game
+  consumer** (platformer burst) — NOT APPLICABLE, DOUBLE-BLOCKED (the
+  Platformer target lacks seed.cpp — a CMake edit the NEVER-list forbids;
+  games/ has NO FILE_MAP mapping) — OWNER DECISION REQUIRED.
+- **EXCLUSIONS (justified)**: audio.h/byte-routing OWNER-RESERVED;
+  broadphase/Step-52 blocked by owner option (b) (1K E2E 5.83–12.02 ms median,
+  max 13.75, under 16.67 — no breach); scene mesh reset OWNER-HELD (smoke
+  card row 6b unexecuted, TEST-362 NOT ACCEPTED); TEST-362/P-COMMIT/push/C3
+  OWNER-HELD; world-space ray/geometry intersection = new capability needing
+  owner approval; V2-P6 unpinned reasons = documented limits.
+- **SPECIALISTS ASSIGNED (read-only investigation; NO builds this turn;
+  reports returned as text — the gate blocks unmapped report files and the
+  no-bypass rule makes the in-conversation report the deliverable; the main
+  agent transcribes substance into the contract record)**: **B = the
+  platformer consumer system** (the burst data flow, the exact link surface,
+  Emitter-bypass conflicts, a PROPOSED contract for the owner package);
+  **C = the procedural-generation chain** (noise.h + tilemap_gen.h as fellow
+  seed.h consumers: stream-ownership conventions, conflicts with the emission
+  contract, a PROPOSED unified ownership rule).
+- **SPECIALIST REPORTS RECEIVED (2026-12-21, both completed, transcribed into
+  PE-SAG-001-A.json)**: **B** (`ses_d68f55072ffeWAeiN7t7PHlnVv`) — the
+  platformer burst is ALREADY DETERMINISTIC (the fan angle is a pure function
+  of the loop index, platformer.cpp:108-109; no randomness to seed) and
+  spawnParticle is cap-less by DOCUMENTED intent (particles.h:76-78) — no
+  Emitter conflict; A5 stays NOT APPLICABLE (double-blocked AND vacuous);
+  the two owner decisions for any revival are in C5. **C**
+  (`ses_d68f55070ffeI33r0xFmEslX0R`) — NO CONFLICT with the emission
+  contract: the proc-gen chain is a stricter stateless specialization
+  (by-value seeds, zero Rng objects in src/); the deriveSeed id registry is
+  enumerated ('tilemap', 'tilemap-fbm' production; 'fbm-octave-1..7'
+  private; 'terrain'/'noise' tests-only) and **'arcade-dust' is FREE**;
+  the unified rules R1–R5 are PROPOSED in C6 for owner approval. NO
+  incompatible proposals — no escalation needed.
+- **RECONCILIATION (P1/P3/P2 vs the SAG-001 arrival)**: the three slices
+  (003.18/19/20) landed BEFORE the SAG-001 instruction and already satisfy
+  its protocol class (the owner capture protocol, mutation + recompile
+  evidence, the one-protocol perf, mentor-class disk re-reads recorded per
+  slice). No missing protocol step was found; the System A gates a–k apply to
+  the NEW subsystems (A3/A4) as they land. Slice budget: fresh day
+  (2026-12-21), 3 slices available.
