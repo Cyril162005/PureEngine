@@ -210,6 +210,115 @@ int main(int argc, char** argv) {
         expect(ok, "range: 1e6 nextFloat01 values must all lie in [0,1) and never reach 1.0");
     }
 
+    // --- Pin 7 (PE-SAG-001-A.1 / System A3): the ARCADE DUST representative
+    // double --- //
+    // The arcade's EXACT dust-emitter configuration (src/main.cpp:1883-1891,
+    // Step 110): spawnRate 3.0, speed 0.5-1.0, life 0.3-0.6, size 0.1,
+    // maxParticles 10. This is the representative consumer double for the
+    // seeded emission contract (System A gate d allows doubles): the real
+    // game numbers, driven through emitSeeded with a deriveSeed stream. The
+    // deriveSeed id "arcade-dust" is CLAIMED here for the C6 registry
+    // (PE-SAG-001-A) - the id A4's production call will use.
+    {
+        auto makeDust = []() {
+            pe::Emitter e;
+            e.spawnRate = 3.0f;      // main.cpp:1885
+            e.speedMin = 0.5f;       // :1886
+            e.speedMax = 1.0f;       // :1887
+            e.lifeMin = 0.3f;        // :1888
+            e.lifeMax = 0.6f;        // :1889
+            e.size = 0.1f;           // :1890
+            e.maxParticles = 10;     // :1891
+            return e;
+        };
+        auto runDust = [](std::uint64_t master) {
+            pe::Emitter e;
+            e.spawnRate = 3.0f;
+            e.speedMin = 0.5f;
+            e.speedMax = 1.0f;
+            e.lifeMin = 0.3f;
+            e.lifeMax = 0.6f;
+            e.size = 0.1f;
+            e.maxParticles = 10;
+            pe::Rng rng(pe::deriveSeed(master, "arcade-dust"));
+            std::vector<pe::Particle> pool;
+            const float dt = 1.0f / 60.0f;
+            for (int f = 0; f < 120; ++f) {   // 2 sim-seconds, the arcade cadence
+                pe::emitSeeded(e, pool, dt, rng);
+                pe::updateParticles(pool, dt);
+            }
+            return pool;
+        };
+        // 1. CROSS-RUN DETERMINISM through the real config (System A gate d:
+        //    the representative double reproduces bit-identically).
+        std::vector<pe::Particle> a = runDust(1234567890123ull);
+        std::vector<pe::Particle> b = runDust(1234567890123ull);
+        expect(!a.empty(), "arcade dust double: the double must actually spawn (non-empty pool)");
+        bool same = (a.size() == b.size());
+        for (std::size_t i = 0; same && i < a.size(); ++i) {
+            same = a[i].position.x == b[i].position.x &&
+                   a[i].position.y == b[i].position.y &&
+                   a[i].position.z == b[i].position.z &&
+                   a[i].velocity.x == b[i].velocity.x &&
+                   a[i].velocity.y == b[i].velocity.y &&
+                   a[i].velocity.z == b[i].velocity.z &&
+                   a[i].life == b[i].life;
+        }
+        expect(same, "arcade dust double: the same derived seed must reproduce the identical pool across runs");
+        // 2. A different master seed must produce a different pool.
+        std::vector<pe::Particle> c = runDust(1234567890124ull);
+        bool differs = (c.size() != a.size());
+        for (std::size_t i = 0; !differs && i < a.size() && i < c.size(); ++i) {
+            differs = c[i].position.x != a[i].position.x ||
+                      c[i].velocity.y != a[i].velocity.y;
+        }
+        expect(differs, "arcade dust double: a different master seed must produce a different pool");
+        // 3. The game's drop-newest cap under burst: one dt=10 call attempts
+        //    30 spawns (spawnRate 3.0); the pool must hold at exactly 10.
+        pe::Emitter e3 = makeDust();
+        pe::Rng r3(pe::deriveSeed(1234567890123ull, "arcade-dust"));
+        std::vector<pe::Particle> p3;
+        pe::emitSeeded(e3, p3, 10.0f, r3);
+        expect(p3.size() == 10, "arcade dust double: the drop-newest cap must hold at the game's maxParticles=10 under burst");
+        // 4. Negative dt must be a FULL no-op: no spawn AND the accumulator
+        //    bit-untouched (the guard's documented semantics).
+        pe::Emitter e4 = makeDust();
+        pe::Rng r4(pe::deriveSeed(1234567890123ull, "arcade-dust"));
+        std::vector<pe::Particle> p4;
+        for (int f = 0; f < 40; ++f) {
+            pe::emitSeeded(e4, p4, 1.0f / 60.0f, r4);
+            pe::updateParticles(p4, 1.0f / 60.0f);
+        }
+        const std::size_t n4 = p4.size();
+        const float acc4 = e4.accumulator;
+        pe::emitSeeded(e4, p4, -0.05f, r4);
+        pe::emitSeeded(e4, p4, -0.05f, r4);
+        expect(p4.size() == n4 && e4.accumulator == acc4,
+               "arcade dust double: negative dt must be a full no-op (no spawn, accumulator untouched)");
+        // 5. A non-positive spawnRate must be a FULL no-op: the same shape.
+        pe::Emitter e5 = makeDust();
+        pe::Rng r5(pe::deriveSeed(1234567890123ull, "arcade-dust"));
+        std::vector<pe::Particle> p5;
+        for (int f = 0; f < 30; ++f) pe::emitSeeded(e5, p5, 1.0f / 60.0f, r5);
+        const std::size_t n5 = p5.size();
+        const float acc5 = e5.accumulator;
+        e5.spawnRate = -2.0f;
+        pe::emitSeeded(e5, p5, 1.0f / 60.0f, r5);
+        expect(p5.size() == n5 && e5.accumulator == acc5,
+               "arcade dust double: a non-positive spawnRate must be a full no-op (no spawn, accumulator untouched)");
+        // 6. dt == 0 must be a no-op (jointly covered by MUT-A3-2: the dt==0
+        //    arithmetic self-guards, so the mutation is caught by assert 4).
+        pe::Emitter e6 = makeDust();
+        pe::Rng r6(pe::deriveSeed(1234567890123ull, "arcade-dust"));
+        std::vector<pe::Particle> p6;
+        for (int f = 0; f < 30; ++f) pe::emitSeeded(e6, p6, 1.0f / 60.0f, r6);
+        const std::size_t n6 = p6.size();
+        const float acc6 = e6.accumulator;
+        pe::emitSeeded(e6, p6, 0.0f, r6);
+        expect(p6.size() == n6 && e6.accumulator == acc6,
+               "arcade dust double: dt == 0 must be a no-op");
+    }
+
     if (g_fail == 0) { std::printf("seed_test: ALL PASS\n"); }
     else { std::printf("seed_test: %d FAIL\n", g_fail); }
     return g_fail == 0 ? 0 : 1;

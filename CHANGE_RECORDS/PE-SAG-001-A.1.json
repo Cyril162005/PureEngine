@@ -1,0 +1,77 @@
+{
+  "id": "PE-SAG-001-A.1",
+  "date_opened": "2026-12-21",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "System A subsystem A3 (the consumer integration): the arcade's EXACT dust-emitter configuration (src/main.cpp:1883-1891, Step 110) as the representative consumer double in tests/seed_test.cpp, driven through emitSeeded with a deriveSeed(master, \"arcade-dust\") stream - cross-run determinism, different-seed divergence, the drop-newest cap at the game's maxParticles=10 under burst, the negative-dt and non-positive-spawnRate full-no-op guards, and the \"arcade-dust\" id claim in the C6 registry. Tests-only; no production change. TESTS-ONLY DISCLOSURE: the compile-failure class of test-first does not apply (no new API - the checks exercise the EXISTING emitSeeded/deriveSeed surface); the non-vacuous proof is the mutation set instead (the loop's step 7), each mutation caught by its NAMED assert",
+  "authorization_ref": "PE-SAG-001-A (the registered System A record, IN_PROGRESS): A3 'the arcade's EXACT dust-emitter configuration ... as the representative consumer double (gate d allows doubles), driven through emitSeeded with deriveSeed-derived streams: cross-run determinism, the cap under burst, failure paths (dt<=0, spawnRate<=0)' + PE-CONT-001 ANTI-ESCALATION (additive/opt-in/no-break/no-CMake/no-dep/no-owner-reserved: implement, do not ask)",
+  "target_files": [
+    "tests/seed_test.cpp",
+    "src/particles.h",
+    "CHANGE_RECORDS/PE-SAG-001-A.1.json",
+    "CHANGE_RECORDS/PE-SAG-001-A.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "existing_behaviour": "tests/seed_test.cpp carries the Step-350 pins (1-5) and the 003.18 seeded-emitter Pin 6 (same-seed identity, different-seed difference, cap) with a GENERIC emitter config (spawnRate 7.0, speed 0.5-2.5, life 0.25-1.75, cap 64). The REAL production consumer configuration (the arcade dust emitter: spawnRate 3.0, speed 0.5-1.0, life 0.3-0.6, size 0.1, cap 10) has NO seeded-path test anywhere, and the dt<=0/spawnRate<=0 guard semantics of emitSeeded have NO test at all (the FILE_MAP invariant 'dt <= 0 is a no-op everywhere' was pinned only for the default path's updateParticles).",
+  "intended_behaviour": "NEW Pin 7 in seed_test (checkArcadeDustSeeded): (1) CROSS-RUN DETERMINISM through the real config - two runs, each a fresh Emitter + fresh Rng(deriveSeed(master, \"arcade-dust\")), 120 frames of dt=1/60 emit+update, produce bit-identical pools; (2) a different master seed produces a different pool; (3) a burst (one dt=10 call -> 30 spawn attempts) leaves the pool <= 10 (the game's drop-newest cap); (4) negative dt is a FULL no-op (no spawn AND the accumulator bit-untouched); (5) a non-positive spawnRate is a FULL no-op (same); (6) dt==0 is a no-op (jointly covered). The \"arcade-dust\" deriveSeed id is CLAIMED for the C6 registry (the test stands in for A4's future production call). No timing code (the seed_test header contract: deterministic value asserts only) - the emit-vs-emitSeeded cost datum is DEFERRED to its own slice in hostile_data_test (the perf home).",
+  "dependencies": ["src/particles.h (emitSeeded - existing, VERIFIED 003.18)", "src/seed.h/seed.cpp (Rng + deriveSeed - existing, VERIFIED Step 350)", "CMakeLists.txt:400-404 (seed_test already compiles src/seed.cpp - no CMake change)"],
+  "compatibility_risks": [
+    "Tests-only COMMIT: no production file changes land; PureEngine.exe untouched",
+    "src/particles.h is a MUTATION-ONLY target: each mutation is applied (edit tool, gate-covered), built, caught by its named assert, and restored to the SHA-verified backup within the same step (the restore is the established out-of-repo-backup tooling class); the committed diff never contains mutation residue - verified by git --no-pager diff --stat -- src/ being empty after every cycle",
+    "seed_test.cpp grows by ~90 lines (216 -> ~310): well under the 2x growth guard",
+    "ASSERT CLASSIFICATION (honest, per the loop's mutation discipline): asserts 1-5 are individually mutation-proven; the non-empty-pool assert doubles as a validity guard (a never-spawn mutation fails it first); the dt==0 assert (assert 6) is DISCLOSED MUTATION-VACUOUS-BY-ARITHMETIC (dt=0 self-guards: accumulator += rate*0 = 0, no spawn) - it pins the documented guard contract, and no behavioral mutation can distinguish it (the V2-P6 documented-limit class)"
+  ],
+  "expected_tests": [
+    "DONE: cmake --build build --config Release --target seed_test -- /m:1 -> BUILD_EXIT=0 (653.1 s); cd build && .\\Release\\seed_test.exe -> ALL PASS with all seven Pin 7 named asserts green, SEED_EXIT=0",
+    "MUT-A3-1 (the cap check removed from emitSeeded): the named cap assert must FAIL (the pool exceeds 10 under burst); restore from the backup, SHA-verified, mtime bumped, recompile confirmed, re-run ALL PASS",
+    "MUT-A3-2 (the dt clause dropped from the guard): the named negative-dt no-op assert must FAIL (the accumulator changes); restore as above",
+    "MUT-A3-3 (the spawnRate clause dropped from the guard): the named non-positive-spawnRate no-op assert must FAIL (the accumulator drains); restore as above",
+    "MUT-A3-4 (= the 003.18 M-1 class, re-run for the NEW assert: rng.nextFloat01() -> std::rand()/RAND_MAX): the named cross-run determinism assert must FAIL; restore as above",
+    "MUT-A3-5 (= the 003.18 M-2 class: the seed ignored, a fixed 0.5 unit): the named different-seed divergence assert must FAIL; restore as above",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; the MESH-PIN LEDGER line quoted",
+    "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+    "git --no-pager diff --stat -- src/ -> EMPTY after the mutation restores; git --no-pager diff --check -> exit 0",
+    "MENTOR: a reviewer subagent reads the ACTUAL diff from disk; the verdict recorded; a rejection blocks the commit"
+  ],
+  "rollback": "Remove Pin 7 from tests/seed_test.cpp; revert the record/ledger lines; no production file to revert.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "tests/seed_test.cpp",
+      "CHANGE_RECORDS/PE-SAG-001-A.1.json",
+      "CHANGE_RECORDS/PE-SAG-001-A.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target seed_test -- /m:1 -> BUILD_EXIT=0 (653.1 s, low-RAM host)",
+      "cd build && .\\Release\\seed_test.exe -> ALL seven Pin 7 named asserts PASS + seed_test: ALL PASS, SEED_EXIT=0",
+      "MUT-A3-1 (the cap check removed from emitSeeded): RUN1 FAILED exit 1 with 'FAIL: arcade dust double: the drop-newest cap must hold at the game's maxParticles=10 under burst' (all other asserts PASS); restore from the out-of-repo backup -> SHA-256 7D147C17B8F924040E1914B7E01D3CEE65413A7FD6C0C666A3191785F9DB6641 MATCH, mtime BUMPED, the TU recompile confirmed in the log (seed_test.cpp), RUN2 -> seed_test: ALL PASS exit 0; git --no-pager diff --stat -- src/ -> EMPTY",
+      "MUT-A3-2 (the dt clause dropped from the guard): RUN1 FAILED exit 1 with 'FAIL: arcade dust double: negative dt must be a full no-op (no spawn, accumulator untouched)'; same restore protocol -> SHA MATCH + recompile + RUN2 ALL PASS",
+      "MUT-A3-3 (the spawnRate clause dropped from the guard): RUN1 FAILED exit 1 with 'FAIL: arcade dust double: a non-positive spawnRate must be a full no-op (no spawn, accumulator untouched)'; same restore protocol -> clean",
+      "MUT-A3-4 (= the 003.18 M-1 class, re-run for the NEW assert: rng.nextFloat01() -> std::rand()/RAND_MAX): RUN1 FAILED exit 1 with 'FAIL: arcade dust double: the same derived seed must reproduce the identical pool across runs' PLUS the 003.18 Pin-6 identity assert (the documented M-1 double-catch: both identity pins react to the same mutation); RUN1 also shows the different-seed and cap asserts PASS under this mutation (each divergence assert individually load-bearing); same restore protocol -> clean",
+      "MUT-A3-5 (= the 003.18 M-2 class: the seed ignored, a fixed 0.5 unit): RUN1 FAILED exit 1 with 'FAIL: arcade dust double: a different master seed must produce a different pool' PLUS the 003.18 Pin-6 different-seed assert (the documented M-2 double-catch) while BOTH identity asserts PASS (a fixed unit makes pools trivially identical - the divergence asserts are individually load-bearing); same restore protocol -> clean",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (87.25 s); hostile_data_test PASS with MESH-PIN LEDGER: EXECUTED=10 SKIPPED=1 (P-COMMIT stub) chain=1 coll=1 reload=1 dup=1 assign=1 reject=1 shrink=1 startup=1 conflict=1 path=1 commit=STUB",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+      "git --no-pager diff --stat -- src/ -> EMPTY after every mutation cycle (zero mutation residue in the committed tree)"
+    ],
+    "results": [
+      "A3 IMPLEMENTED (tests-only): Pin 7 'the ARCADE DUST representative double' in tests/seed_test.cpp - the arcade's EXACT dust-emitter configuration (main.cpp:1883-1891, cited per-line in the test) driven through the EXISTING emitSeeded with pe::deriveSeed(master, \"arcade-dust\") streams (the id CLAIMED for the C6 registry - the test stands in for A4's future production call). Seven named asserts: non-empty pool (the vacuous-determinism guard), cross-run bit-identity (positions/velocities/life across two fresh same-seeded runs over 120 frames), different-master-seed divergence, the drop-newest cap at exactly 10 under a dt=10 burst (30 attempts), negative-dt FULL no-op (count + accumulator bit-untouched), non-positive-spawnRate FULL no-op, dt==0 no-op (disclosed mutation-vacuous-by-arithmetic).",
+      "ALL FIVE MUTATIONS CAUGHT by their named asserts (A3-1 cap, A3-2 dt clause, A3-3 spawnRate clause, A3-4 global rand -> the cross-run identity assert, A3-5 fixed unit -> the different-seed divergence assert); the A3-4/A3-5 double-catches with the 003.18 Pin-6 asserts are the documented M-1/M-2 class behavior (the same production mutation necessarily catches both the old and new asserts of the same contract class) - each NEW assert's named failure is on the record; every restore SHA-verified (7D147C17...) with the mtime bumped, the TU recompile confirmed in the build log, and the re-run ALL PASS.",
+      "GATES c/d/e (integration + external contract + failure paths): the integration (Rng stream -> emitter) is exercised through the real consumer config with deriveSeed derivation; the external contract is the representative double (gate d allows doubles) matching the production numbers per-line; the failure paths (dt<=0, spawnRate<=0, cap) are asserted by name and mutation-proven.",
+      "GATES f/h: full ctest 12/12 (CTEST_EXIT=0), the MESH-PIN LEDGER quoted, hostile_data_test PASS, exe CC187A69 UNCHANGED, src/ diff empty. GATE (i) perf: DEFERRED to its own slice in hostile_data_test (the perf home) - the seed_test header contract forbids timing code ('deterministic value asserts ONLY'); A3 adds no production work so the production frame is unchanged by construction (the diff proves it).",
+      "The \"arcade-dust\" deriveSeed id is CLAIMED in the test (with the registry note in the comment) - A4's production call will use the same id, making the test the exact contract double for the production consumer.",
+      "GATE (j) MENTOR VERDICT: APPROVED (reviewer subagent ses_d643725daffevWPzsMHNVNUSAT, 2026-12-22, read the ACTUAL diff from disk): all seven config numbers verified matching main.cpp:1883-1891 per-line; the assert ordering confirmed sound (non-empty precedes identity - it cannot pass vacuously); the cap assert's exact ==10 confirmed correct for drop-newest; all five mutations independently traced to real failure paths ('no fabricated evidence'); the restored emitSeeded body confirmed against the documented contract with the SHA independently recomputed; the unchanged exe SHA independently verified from disk. Two NON-BLOCKING weaknesses recorded: (1) the dt==0 assert is a tap, not an independent detector (the honest disclosure, catch assigned to the negative-dt assert); (2) the divergence check's position.x comparison is dead (every particle copies e.position - the real teeth are velocity.y; the pattern is inherited verbatim from pre-existing Pin 6, a house pattern, not a slice defect). One hygiene note: the 7 config numbers are duplicated between makeDust and runDust (drift risk; runDust could reuse makeDust) - QUEUED as hardening, deliberately NOT changed post-approval (a post-approval diff change would invalidate the verified state)."
+    ],
+    "failures": [
+      "No slice failures. Note: the first seed_test build of the session ran at low free RAM and took 653.1 s (clean); all five mutation cycles rebuilt in the same range."
+    ],
+    "git_checkpoint": "be133ddf44278ccc10da4b449eda437e069e4865",
+    "remaining_risks": [
+      "The representative double is a COPY of the production config (documented per-line): if the arcade's dust numbers change, the test keeps the OLD numbers - the per-line citation makes the drift visible, and A4's production wiring will consume the same constants.",
+      "The dt==0 assert is mutation-vacuous-by-arithmetic (disclosed): it pins the documented guard contract but no behavioral mutation can distinguish it (the V2-P6 documented-limit class).",
+      "QUEUED HARDENING (mentor non-blocking): (1) the divergence assert could add velocity.x/life comparisons (a mutation touching only those would be missed if pool sizes coincide - the position.x comparison is dead, inherited from Pin 6); (2) runDust could reuse makeDust() to de-duplicate the 7 config numbers. Both require a seed_test rebuild + re-verification cycle to land; they do NOT undermine the committed evidence."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

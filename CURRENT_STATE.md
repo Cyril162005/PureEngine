@@ -535,9 +535,8 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `6a7c68ff6adfcaf126116303bc692eed10417b53` (PE-CONT-001:
-  the ledger pointer updated to the 003.20 commit — local commit, NOT
-  pushed)
+- **HEAD**: `be133ddf44278ccc10da4b449eda437e069e4865` (PE-CONT-001 /
+  PE-SAG-001: System A selected and registered — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -712,3 +711,24 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   slice). No missing protocol step was found; the System A gates a–k apply to
   the NEW subsystems (A3/A4) as they land. Slice budget: fresh day
   (2026-12-21), 3 slices available.
+- **A3 EXECUTED (2026-12-22, PE-SAG-001-A.1, VERIFIED)** the consumer
+  integration: Pin 7 'the arcade dust representative double' in
+  tests/seed_test.cpp — the arcade's EXACT dust-emitter config
+  (main.cpp:1883-1891, cited per-line) driven through the EXISTING
+  emitSeeded with deriveSeed(master, "arcade-dust") streams (the id claimed
+  for the C6 registry). Seven named asserts; 5/5 mutations caught by their
+  named asserts (every restore SHA-verified 7D147C17… + mtime bump +
+  recompile proof; src/ diff empty after every cycle; the A3-4/A3-5
+  double-catches with the 003.18 Pin-6 asserts are the documented M-1/M-2
+  class behavior); ctest 12/12 (87.25 s), MESH-PIN LEDGER quoted
+  (EXECUTED=10 SKIPPED=1), exe CC187A69 unchanged; mentor APPROVED
+  (ses_d643725daffevWPzsMHNVNUSAT — two non-blocking weaknesses + one
+  hygiene note recorded, the hardening queued; the dt==0 assert disclosed
+  mutation-vacuous-by-arithmetic). The gate (i) emit-vs-emitSeeded cost
+  datum DEFERRED to its own slice in hostile_data_test (the seed_test
+  no-timing header contract). **A4 is next**: the surface DECIDED from
+  console.h's actual command set — one additive
+  pe::registerCommand("dustseed") in main.cpp (the established pattern,
+  ~20 existing registrations); unset → the std::rand path byte-identical
+  by construction (the else branch is the literal original emit() call);
+  the seed persists across resetGame (documented).

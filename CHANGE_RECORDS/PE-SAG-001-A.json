@@ -36,13 +36,14 @@
       "name": "the consumer integration",
       "files": ["tests/seed_test.cpp"],
       "responsibility": "the arcade's EXACT dust-emitter configuration (main.cpp:1883-1891: spawnRate 3.0, speed 0.5-1.0, life 0.3-0.6, size 0.1, cap 10) as the representative consumer double (gate d allows doubles), driven through emitSeeded with deriveSeed-derived streams: cross-run determinism, the cap under burst, failure paths (dt<=0, spawnRate<=0), and an emit-vs-emitSeeded cost datum",
-      "status": "NOT STARTED"
+      "status": "VERIFIED",
+      "evidence": "PE-SAG-001-A.1 (VERIFIED 2026-12-22): Pin 7 'the arcade dust representative double' in tests/seed_test.cpp - seven named asserts, 5/5 mutations caught by their named asserts (every restore SHA-verified 7D147C17... + recompile proof, src/ diff empty), ctest 12/12, the MESH-PIN LEDGER quoted, exe CC187A69 unchanged, mentor APPROVED (ses_d643725daffevWPzsMHNVNUSAT; two non-blocking weaknesses + one hygiene note recorded in the slice record). The 'arcade-dust' deriveSeed id is CLAIMED. The gate (i) emit-vs-emitSeeded cost datum is DEFERRED to its own slice in hostile_data_test (the seed_test no-timing header contract); A3 adds no production work, so the production frame is unchanged by construction."
     },
     {
       "id": "A4",
       "name": "the real consumer wiring",
       "files": ["src/main.cpp"],
-      "responsibility": "an OPT-IN seed for the arcade dust emitter (main.cpp:1882-1896): unset -> the std::rand path byte-identical (the Step-110 behavior unchanged); set -> emitSeeded with an arcade-owned Rng derived via deriveSeed. The exact opt-in surface (the existing debug console vs a split-off remainder) is decided at implementation from console.h's ACTUAL surface; if it needs more than an additive command, the subsystem SPLITS with the exact clause recorded",
+      "responsibility": "an OPT-IN seed for the arcade dust emitter (main.cpp:1882-1896): unset -> the std::rand path byte-identical (the Step-110 behavior unchanged); set -> emitSeeded with an arcade-owned Rng derived via deriveSeed. SURFACE DECIDED (2026-12-22, from console.h's ACTUAL surface): one additive game-side registration - pe::registerCommand(console, \"dustseed\", handler) in main.cpp (the established pattern: ~20 existing registrations, main.cpp:1037-1586, e.g. 'entities' :1037, 'volume' :1085, 'tilemap' :1524; the console's game-extensible command table is console.h:70, registerCommand documented at :21-22) - ZERO engine or console.h changes, so A4 does NOT split; the handler parses one uint64 argument (0 = off) into the arcade-owned seed static",
       "status": "NOT STARTED"
     },
     {
