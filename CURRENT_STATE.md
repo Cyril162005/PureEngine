@@ -535,8 +535,8 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `cb10745195625c0e4046fc4c1e66ebb3fef1c900` (PE-CONT-001 /
-  PE-SAG-001-A.1: A3 the consumer integration — local commit, NOT pushed)
+- **HEAD**: `522b500c754ab9ee49f02bfa56f5a8d0d30dc71e` (PE-CONT-001 /
+  PE-SAG-001-A.2: A4 the real consumer wiring — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -750,3 +750,18 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   EXPERIMENTALLY-VALIDATED. **System A remaining**: the gate (i)
   emit-vs-emitSeeded cost datum slice (hostile_data_test), then the Part A
   + Part B owner package and the owner-review hard stop.
+- **A.3 EXECUTED (2026-12-23, PE-SAG-001-A.3, VERIFIED)** gate (i) closed:
+  the emission cost datum in tests/seed_test.cpp (the home re-scope
+  disclosed — the only test target both linking seed.cpp AND including
+  particles.h; one printed datum, zero timing asserts; the header line
+  amended by the mentor-directed SCOPE FOOTNOTE). **std::rand 227 ns/spawn
+  vs the xoshiro derived stream 189 ns/spawn** (18000 spawns/window,
+  5-window medians, ratio 0.83x host-dependent) — the opt-in path is the
+  same cost class, marginally cheaper on this run. The only assert is the
+  250 ms hang-guard (the mutation step N/A-for-asserts, the 003.20 class);
+  ctest 12/12 (96.04 s); exe CC187A69; MENTOR APPROVED
+  (ses_d5ed21a24ffeLHfep28L02EmXK — the comparison verified fair, the
+  rand-consumption harmless to the other pins; the two named hygiene
+  defects fixed; two observations queued). **System A gates a–k are ALL
+  exercised.** Remaining: the Part A + Part B owner package and the
+  owner-review hard stop.

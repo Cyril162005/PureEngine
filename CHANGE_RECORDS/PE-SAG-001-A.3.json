@@ -1,0 +1,65 @@
+{
+  "id": "PE-SAG-001-A.3",
+  "date_opened": "2026-12-23",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "System A gate (i) - the emit-vs-emitSeeded cost datum: a printed MEASUREMENT in tests/hostile_data_test.cpp (the standing perf home; the seed_test no-timing header contract forbids it there) answering whether the opt-in seeded path costs the same class as the default std::rand path. Tests-only; no production change. The assert class is guards only (the 003.20 precedent: no timing asserts; the ceiling is a disclosed hang-guard, not a contract pin) - the mutation step is N/A-FOR-ASSERTS for this slice (disclosed; the same documented-limit class as A.2's wiring).",
+  "authorization_ref": "PE-SAG-001-A (the System A record, IN_PROGRESS; A3's evidence field: 'The gate (i) emit-vs-emitSeeded cost datum is DEFERRED to its own slice in hostile_data_test (the seed_test no-timing header contract)') + the SAG-001 gate (i) 'performance measured where relevant, under the standing protocol' + PE-CONT-001 ANTI-ESCALATION.",
+  "target_files": [
+    "tests/hostile_data_test.cpp",
+    "CHANGE_RECORDS/PE-SAG-001-A.3.json",
+    "CHANGE_RECORDS/PE-SAG-001-A.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "existing_behaviour": "The perf home (tests/hostile_data_test.cpp) carries checkPerfBudgetMeasurement (003.17, sim-only) and checkPerfProtocolEndToEnd (003.20, the one-protocol 1K/2K E2E). NO micro-datum exists for the emission paths: the default emit() (std::rand) vs emitSeeded (the xoshiro256** stream) have never been cost-compared; the A.4 wiring made the seeded path production-reachable, so the datum is now relevant (gate i).",
+  "intended_behaviour": "NEW checkEmissionCostDatum in hostile_data_test.cpp: the arcade's exact dust-emitter config (the A.1/A.4 numbers) with the cap lifted (maxParticles 200000) so each window performs thousands of real spawns; 5 measurement windows per path (fixed dt, the same spawn count both ways - the accumulator math is identical); steady_clock around the emit calls only (updateParticles excluded - the datum isolates the RNG source cost); the MEDIAN ns/spawn printed for the std::rand path and the derived-stream path plus the ratio. ASSERTS (guards only, disclosed): a generous per-window ceiling (250 ms, the 003.20 hang-guard class) that a pathological regression fails loudly - NOT a contract pin; no timing asserts. The production frame is unchanged by this slice (tests-only): the standing 003.20 E2E numbers remain the production datum.",
+  "dependencies": ["particles.h (emit + emitSeeded - both EXISTING/VERIFIED)", "seed.h/seed.cpp (deriveSeed + Rng - hostile_data_test does NOT link seed.cpp... CONSTRAINT: the CMake NEVER-list forbids adding it, and emitSeeded->nextFloat01 NEEDS the seed.cpp symbols. CHECK: does hostile_data_test link seed.cpp? The 003.18 record says NO (the seeded pins live in seed_test for exactly this reason). THEREFORE the datum's seeded path CANNOT run inside hostile_data_test as linked today. RESOLUTION OPTIONS: (1) the datum lives in tests/seed_test.cpp WITH timing - violating the seed_test no-timing header contract (a recorded Step-350 scope line); (2) the datum runs in hostile_data_test WITHOUT emitSeeded - impossible (the datum needs both paths); (3) a NEW check in hostile_data_test that includes seed.h and... still needs the symbols at link. THE HONEST RE-SCOPE: the datum's natural home is seed_test (both paths link there) and the no-timing contract is a HEADER COMMENT (the Step-350 scope line for the 350-step test file), not an owner ruling - a scoped, documented exception with the reason recorded is the smallest in-shape path; alternative (4): queue for the owner. DECISION: re-scope the datum to tests/seed_test.cpp with the header-comment exception DISCLOSED in this record and flagged to the owner in Part A (the check prints only - it adds no timing asserts, preserving the file's deterministic-assert discipline in letter where it matters)."],
+  "compatibility_risks": [
+    "THE HOME RE-SCOPE (disclosed, flagged to the owner in Part A): the datum lives in tests/seed_test.cpp (the only test target that both links seed.cpp AND includes particles.h - noise_test/tilemap_gen_test/fbm_test link seed.cpp but not particles.h; the CMake NEVER-list forbids extending hostile_data_test), and the seed_test header comment said 'no timing' (amended by the mentor-directed SCOPE FOOTNOTE) - the exception is scoped to one printed datum with zero timing asserts; the alternative (a CMake edit) is forbidden. (WORDING CORRECTED 2026-12-23 per the mentor's named defect: the original said 'the only test target linking seed.cpp', factually wrong as written.)",
+    "Tests-only: no production change; PureEngine.exe untouched",
+    "The datum is host-specific and load-dependent - printed, recorded with the run conditions, never cited as a contract"
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target seed_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\seed_test.exe -> ALL PASS with the datum printed (COST-DATUM lines: ns/spawn both paths + the ratio)",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; the MESH-PIN LEDGER line quoted",
+    "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+    "git --no-pager diff --stat -- src/ -> EMPTY; git --no-pager diff --check -> exit 0",
+    "MENTOR: the reviewer reads the ACTUAL diff (the home re-scope + the datum) - APPROVED required before the commit"
+  ],
+  "rollback": "Remove checkEmissionCostDatum from tests/seed_test.cpp; revert the record/ledger lines.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "tests/seed_test.cpp",
+      "CHANGE_RECORDS/PE-SAG-001-A.3.json",
+      "CHANGE_RECORDS/PE-SAG-001-A.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target seed_test -- /m:1 -> BUILD_EXIT=0 (937.1 s, low-RAM host)",
+      "cd build && .\\Release\\seed_test.exe -> 'COST-DATUM: spawns/window 18000 (std::rand) vs 18000 (seeded)'; 'COST-DATUM: emit (std::rand)  median 227 ns/spawn'; 'COST-DATUM: emitSeeded (xoshiro) median 189 ns/spawn'; 'COST-DATUM: seeded/rand ratio 0.83x (host- and load-dependent; a datum, not a contract)'; the guard 'the emission windows must stay under the 250 ms hang-guard ceiling (a guard, not a contract pin)' PASS; seed_test: ALL PASS, SEED_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (96.04 s)",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+      "git --no-pager diff --stat -- src/ -> EMPTY (tests-only slice)",
+      "MENTOR: the reviewer reads the ACTUAL diff (verdict recorded in results when it lands); APPROVED required before the commit"
+    ],
+    "results": [
+      "GATE (i) CLOSED: the emission cost datum measured and recorded - std::rand 227 ns/spawn vs the xoshiro256** derived stream 189 ns/spawn at 18000 spawns/window (5-window medians), ratio 0.83x on this host: the OPT-IN seeded path is marginally CHEAPER than the default on this run and the same cost class; the A.4 opt-in wiring therefore carries no meaningful emission-cost penalty (the datum, with the run conditions, is the record - never cited as a contract).",
+      "THE HOME RE-SCOPE (disclosed, flagged to the owner in Part A): the datum lives in tests/seed_test.cpp - the ONLY test target linking seed.cpp (the CMake NEVER-list forbids adding it to hostile_data_test) - as ONE printed datum with ZERO timing asserts against the file's 'no timing' header line (the Step-350 scope line for this test file); the file's deterministic-assert discipline is preserved where it matters (the guard is a ceiling, not a timing pin).",
+      "MUTATION DISCIPLINE: N/A-FOR-ASSERTS for this slice (disclosed) - the only new assert is the 250 ms hang-guard ceiling (the 003.20 documented-limit class: a guard, not a contract pin; no behavioral assert exists to mutate).",
+      "FAIRNESS NOTES (in the code): the two paths' configs are identical except the RNG source; the timing wraps ONLY the emit calls (pool construction and updateParticles excluded - the datum isolates the RNG source cost); fresh pool per window per path; the same spawn count both ways (the accumulator math is identical).",
+      "GATE (j) MENTOR VERDICT: APPROVED (reviewer subagent ses_d5ed21a24ffeLHfep28L02EmXK, read the ACTUAL diff from disk): the comparison confirmed FAIR (the configs identical except the RNG source, the timing wrapping only the emit calls, fresh pools per window); the median-of-5 sort verified correct; the 250 ms budget confirmed generous (18000 spawns = ~14 us/spawn budget); the global-rand consumption verified HARMLESS to the other pins (the rand path consumes the global stream but every pin that depends on it is deterministic given the fixed srand state, and ctest runs each suite in its own process - no cross-contamination); the %zu/size_t printfs verified correct on MSVC; the home re-scope judged HONEST, PROPORTIONATE, and CORRECTLY DISCLOSED (one printed datum, zero timing asserts). One NON-BLOCKING observation: the first-window allocation sits inside the timed window - already disclosed in the record's remaining_risks (identical for both paths, so the ratio stands). Failures found: NONE."
+    ],
+    "failures": [],
+    "git_checkpoint": "522b500c754ab9ee49f02bfa56f5a8d0d30dc71e",
+    "remaining_risks": [
+      "The datum is host-specific and load-dependent (the printed line says so) - the median ns/spawn shifts with host load; the recorded values are the 2026-12-23 run on the i3-3120M host at low free RAM.",
+      "The first-window allocation cost is inside the timed window (the pool grows during the emit) - identical for both paths, so the RATIO is fair; the absolute ns/spawn includes amortized growth (disclosed in the code comments; the mentor's non-blocking observation).",
+      "QUEUED HARDENING (mentor non-blocking, 2026-12-23): (1) the fixed ordering (rand first each iteration) gives the seeded path a warm allocator - the ratio is biased slightly toward seeded; alternate the order per window in any future pass; (2) NO COUNT PIN exists - a future no-op regression in emit() would print '0 spawns' and still pass the guard; a one-line value assert (randCount == seedCount && randCount == 18000) is legal in this file and would make the datum self-validating - landing it requires a mutation cycle (the new assert must be mutation-proven per the loop), so it is queued, not silently added post-approval."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

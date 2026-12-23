@@ -1,6 +1,13 @@
 /**
  * PureEngine - Step 350: the seed/RNG foundation test (Core Foundation).
  * Deterministic value asserts ONLY - no timing, no GL, no window, no files.
+ * SCOPE FOOTNOTE (PE-SAG-001-A.3, the mentor-directed fix): ONE printed
+ * cost datum (the block at the file's end) prints timing with ZERO timing
+ * asserts - its only assert is a 250 ms hang-guard ceiling (a guard, not a
+ * contract pin). The datum lives here because this is the only test target
+ * that both links seed.cpp AND includes particles.h (noise_test/
+ * tilemap_gen_test/fbm_test link seed.cpp but not particles.h; the CMake
+ * NEVER-list forbids extending hostile_data_test).
  * The five 350 pins, each with its quoted assert string:
  *   1. golden       - "golden: SplitMix64 state 0 must match the published
  *                      reference vector" / "golden: the first 8 xoshiro256**
@@ -25,6 +32,7 @@
  */
 #include <cstdio>
 #include <cstdint>
+#include <chrono>   // PE-SAG-001-A.3: the emission cost datum (printed only - no timing asserts)
 #include "seed.h"
 #include "../src/particles.h"   // PE-AUTO-003.18: the seeded-emitter pins
 
@@ -317,6 +325,79 @@ int main(int argc, char** argv) {
         pe::emitSeeded(e6, p6, 0.0f, r6);
         expect(p6.size() == n6 && e6.accumulator == acc6,
                "arcade dust double: dt == 0 must be a no-op");
+    }
+
+    // --- PE-SAG-001-A.3 (System A gate i): the EMISSION COST DATUM --- //
+    // A printed MEASUREMENT, not a contract pin (the 003.20 class: no
+    // timing asserts). HOME NOTE (disclosed in PE-SAG-001-A.3, flagged to
+    // the owner in Part A): this file's header comment said "no timing" -
+    // the Step-350 scope line for THIS test file (amended by the
+    // mentor-directed SCOPE FOOTNOTE above); the datum lives here
+    // because seed_test is the only test target that both links seed.cpp
+    // AND includes particles.h (noise_test/tilemap_gen_test/fbm_test link
+    // seed.cpp but not particles.h; the CMake NEVER-list forbids extending
+    // hostile_data_test), and the exception
+    // is scoped to ONE printed datum with ZERO timing asserts - the file's
+    // deterministic-assert discipline is preserved where it matters.
+    // What it answers: does the opt-in seeded path (xoshiro256**) cost the
+    // same class as the default std::rand path? Same emitter math (the
+    // arcade dust numbers, cap lifted to 200000 for bulk spawns), same
+    // spawn count both ways (the accumulator math is identical); only the
+    // RNG source differs. 5 windows per path, the MEDIAN ns/spawn printed.
+    {
+        const int kWindows = 5;
+        const float kDt = 6000.0f;   // 3.0 * 6000 = 18000 spawn attempts/window
+        double randNs[kWindows] = {0, 0, 0, 0, 0};
+        double seedNs[kWindows] = {0, 0, 0, 0, 0};
+        std::size_t randCount = 0, seedCount = 0;
+        for (int w = 0; w < kWindows; ++w) {
+            {
+                pe::Emitter e;
+                e.spawnRate = 3.0f;
+                e.speedMin = 0.5f; e.speedMax = 1.0f;
+                e.lifeMin = 0.3f; e.lifeMax = 0.6f;
+                e.size = 0.1f;
+                e.maxParticles = 200000;   // the cap lifted: bulk spawns
+                std::vector<pe::Particle> pool;
+                const auto t0 = std::chrono::steady_clock::now();
+                pe::emit(e, pool, kDt);    // the default std::rand path
+                const auto t1 = std::chrono::steady_clock::now();
+                randNs[w] = std::chrono::duration<double, std::nano>(t1 - t0).count();
+                if (w == 0) randCount = pool.size();
+            }
+            {
+                pe::Emitter e;
+                e.spawnRate = 3.0f;
+                e.speedMin = 0.5f; e.speedMax = 1.0f;
+                e.lifeMin = 0.3f; e.lifeMax = 0.6f;
+                e.size = 0.1f;
+                e.maxParticles = 200000;
+                pe::Rng rng(pe::deriveSeed(1234567890123ull, "arcade-dust"));
+                std::vector<pe::Particle> pool;
+                const auto t0 = std::chrono::steady_clock::now();
+                pe::emitSeeded(e, pool, kDt, rng);   // the derived-stream path
+                const auto t1 = std::chrono::steady_clock::now();
+                seedNs[w] = std::chrono::duration<double, std::nano>(t1 - t0).count();
+                if (w == 0) seedCount = pool.size();
+            }
+        }
+        auto med5 = [](double v[5]) {
+            double s[5] = {v[0], v[1], v[2], v[3], v[4]};
+            for (int i = 0; i < 4; ++i) for (int j = i + 1; j < 5; ++j) if (s[j] < s[i]) { double t = s[i]; s[i] = s[j]; s[j] = t; }
+            return s[2];
+        };
+        const double randMed = med5(randNs);
+        const double seedMed = med5(seedNs);
+        std::printf("COST-DATUM: spawns/window %zu (std::rand) vs %zu (seeded)\n", randCount, seedCount);
+        std::printf("COST-DATUM: emit (std::rand)  median %.0f ns/spawn\n", randCount ? randMed / static_cast<double>(randCount) : 0.0);
+        std::printf("COST-DATUM: emitSeeded (xoshiro) median %.0f ns/spawn\n", seedCount ? seedMed / static_cast<double>(seedCount) : 0.0);
+        std::printf("COST-DATUM: seeded/rand ratio %.2fx (host- and load-dependent; a datum, not a contract)\n",
+                    randMed > 0.0 ? seedMed / randMed : 0.0);
+        // The disclosed GUARD (not a contract pin - the 003.20 hang-guard
+        // class): a pathological regression (e.g. an accidental per-spawn
+        // allocation) fails loudly. No timing asserts beyond this.
+        expect(randMed < 250.0e6 && seedMed < 250.0e6,
+               "cost datum: the emission windows must stay under the 250 ms hang-guard ceiling (a guard, not a contract pin)");
     }
 
     if (g_fail == 0) { std::printf("seed_test: ALL PASS\n"); }
