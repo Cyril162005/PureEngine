@@ -535,8 +535,8 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `be133ddf44278ccc10da4b449eda437e069e4865` (PE-CONT-001 /
-  PE-SAG-001: System A selected and registered — local commit, NOT pushed)
+- **HEAD**: `cb10745195625c0e4046fc4c1e66ebb3fef1c900` (PE-CONT-001 /
+  PE-SAG-001-A.1: A3 the consumer integration — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -732,3 +732,21 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   ~20 existing registrations); unset → the std::rand path byte-identical
   by construction (the else branch is the literal original emit() call);
   the seed persists across resetGame (documented).
+- **A4 EXECUTED (2026-12-23, PE-SAG-001-A.2, VERIFIED)** the real consumer
+  wiring: the OPT-IN `dustseed` console command in src/main.cpp (+48/-1) —
+  the two game-owned statics (dustSeed 0=off, dustRng re-derived ONLY in
+  the handler), one additive registerCommand (the house manual strict
+  parse; the u64 overflow guard hand-verified by the mentor at the
+  UINT64_MAX boundary), and the emit-site if/else whose ELSE branch is the
+  literal original pe::emit call (byte-identical default by construction).
+  THE PROTECTED-EXE TECHNIQUE: full compile+link via
+  /p:TargetName=PureEngine_a4check so build/Release/PureEngine.exe
+  (CC187A69) was never written (hash-verified before+after); boot-alive
+  7 s (ALIVE=True); ctest 12/12 (114.60 s); the routed-to seeded contract
+  carries Pin 7's 5/5 mutation proof. Attempt 1 failed with C3495
+  (lambdas cannot simple-capture statics) — fixed with a [] capture; 1 of
+  the 2-failed-attempts budget used. MENTOR APPROVED
+  (ses_d5fad9ffbffeLhMVk53aqpSVw6). A4 VERIFIED; C4
+  EXPERIMENTALLY-VALIDATED. **System A remaining**: the gate (i)
+  emit-vs-emitSeeded cost datum slice (hostile_data_test), then the Part A
+  + Part B owner package and the owner-review hard stop.

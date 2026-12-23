@@ -1,0 +1,73 @@
+{
+  "id": "PE-SAG-001-A.2",
+  "date_opened": "2026-12-22",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "System A subsystem A4 (the real consumer wiring): an OPT-IN seed for the arcade dust emitter (src/main.cpp:1882-1896) - a game-scope static dustSeed (0 = off) + a game-owned pe::Rng re-derived on set, a new console command 'dustseed' (one additive pe::registerCommand, the established game-side pattern, main.cpp:1037-1586), and at the emit site an if/else whose ELSE branch is the LITERAL ORIGINAL pe::emit(dustEmitter, burst, dt) call unchanged (unset => byte-identical behavior by construction: the same function, the same arguments, no extra rand consumption). SURFACE DECIDED (2026-12-22): zero engine or console.h changes - the console's game-extensible command table (console.h:70, registerCommand documented :21-22) makes this a pure game-side addition. No CMake change: main.cpp already includes particles.h (:186 -> seed.h transitively) and the PureEngine target compiles seed.cpp (CMakeLists.txt:84 region).",
+  "authorization_ref": "PE-SAG-001-A (the registered System A record, IN_PROGRESS; A4 'the real consumer wiring' with the surface decision recorded) + PE-CONT-001 ANTI-ESCALATION (additive, opt-in, breaks no interface, changes no verified behaviour, touches no CMake, adds no dependency, no owner-reserved surface: implement, do not ask). The PE-CONT-001 NEVER-list constrains the VERIFICATION (see the verification class): build/Release/PureEngine.exe (CC187A69) and build_verify (F64887A8) are never written.",
+  "target_files": [
+    "src/main.cpp",
+    "CHANGE_RECORDS/PE-SAG-001-A.2.json",
+    "CHANGE_RECORDS/PE-SAG-001-A.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "existing_behaviour": "The arcade dust emitter (main.cpp:1882-1896, Step 110) runs pe::emit(dustEmitter, burst, dt) on player movement - the ONLY production emit() call. The dust randomness is std::rand (non-reproducible). The debug console carries ~20 game-side registrations (entities, reset, volume, mute, debug3d, nohostiles, meshid, texid, meshassign, pick, blob, blobclear, health, damage, heal, scene_dump, scene_reload, tilemap, textures).",
+  "intended_behaviour": "dustseed <n> with n != 0: the dust emission routes through emitSeeded with an arcade-owned Rng derived via deriveSeed(n, \"arcade-dust\") (the id claimed by Pin 7/A.1 - the test double IS the production contract); the stream advances across frames (per-frame consumption, the C2 contract). dustseed 0 (or a bare 'dustseed' query): the std::rand default unchanged. The seed persists across resetGame (the world resets; the console state does not - documented). THE HONEST CLAIM: the seed makes the emission's randomness reproducible GIVEN the same frame sequence (dt values) and player trajectory - the dust stream itself is deterministic; full frame determinism still depends on the input-driven sim (documented, not claimed).",
+  "verification_class": [
+    "DISCLOSED: the compile-failure class of test-first does NOT apply - main.cpp is in NO test target (the games have no automated harness; Specialist B VERIFIED 'the game itself has no automated harness (run-from-repo-root manual proof per CMake :511)'), and A4 adds NO test asserts - the loop's mutation discipline (step 7) is N/A-FOR-ASSERTS for this slice (a wiring mutation is only catchable by an interactive console run; no harness exists - a documented limit, the V2-P6 class).",
+    "VERIFICATION (a) COMPILE+LINK without touching the protected exes: cmake --build build --config Release --target PureEngine -- /p:TargetName=PureEngine_a4check /m:1 - the MSBuild property override redirects the linker output to build/Release/PureEngine_a4check.exe so build/Release/PureEngine.exe (CC187A69) is NEVER written (verified by hash before and after) and build_verify (F64887A8) is never built; the post-build asset copies use TARGET_FILE_DIR (directory, not name) - safe under the override.",
+    "VERIFICATION (b) BOOT-ALIVE: launch build/Release/PureEngine_a4check.exe (the real game, default path dustSeed=0), wait, confirm the process is alive, kill it - the standing 'alive' launch-check class; the window/audio/asset pipeline boots with the new branch present.",
+    "VERIFICATION (c) STRUCTURAL EQUIVALENCE: the diff shows the else branch IS the original emit() line (no wrapper logic beyond the if); with the seed unset the executed code is byte-identical to the pre-slice call.",
+    "VERIFICATION (d) the seeded contract the wiring routes to is ALREADY mutation-proven by Pin 7 (A.1) - the same deriveSeed id, the same emitSeeded, the same config numbers.",
+    "LIMIT: the console command's runtime behavior (typing dustseed 12345) is agent-verified by code reading + the Pin 7 double; it is NOT runtime-exercised (the console needs interactive input) - disclosed.",
+    "GATE (f/h): full ctest 12/12 (main.cpp is not in any test target - the suite is unchanged by construction, run anyway); sha256 build/Release/PureEngine.exe -> CC187A69 UNCHANGED after everything.",
+    "GATE (j): the mentor reads the ACTUAL diff from disk; APPROVED required before the commit."
+  ],
+  "dependencies": ["particles.h emitSeeded (A2, VERIFIED)", "seed.h/seed.cpp deriveSeed + Rng (A1, VERIFIED; seed.cpp linked in the PureEngine target)", "the console command-table pattern (EXISTING)"],
+  "compatibility_risks": [
+    "main.cpp is an ACCEPTED file: the only changes are the two statics + one registration + the if/else wrapper - the else branch is the original line",
+    "The fresh PureEngine_a4check.exe is an untracked build/ artifact (build/ is git-ignored) - never staged, never committed; the protected exe hash is verified unchanged after the build",
+    "A boot-alive launch opens a real GLFW window + audio on this host - the standing launch-check class; a failure stops the slice (BLOCKED after two distinct attempts)"
+  ],
+  "rollback": "Revert the three main.cpp hunks (the statics block, the registration, the if/else wrapper); delete build/Release/PureEngine_a4check.exe; no test/record file depends on the wiring.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "src/main.cpp",
+      "CHANGE_RECORDS/PE-SAG-001-A.2.json",
+      "CHANGE_RECORDS/PE-SAG-001-A.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "VERIFICATION (a) COMPILE+LINK (protected-exe-safe): cmake --build build --config Release --target PureEngine -- /p:TargetName=PureEngine_a4check /m:1 -> BUILD_EXIT=0 (219.3 s, attempt 2) producing build/Release/PureEngine_a4check.exe (1,484,288 bytes); the MSBuild property override redirected the linker output so build/Release/PureEngine.exe was NEVER written",
+      "PROTECTED-EXE PROOF: sha256 build/Release/PureEngine.exe verified BEFORE the build (CC187A69... UNCHANGED True) AND after (CC187A69... UNCHANGED True) - the shipped baseline never touched; build_verify (F64887A8) never built",
+      "VERIFICATION (b) BOOT-ALIVE (the standing launch-check class): launch build/Release/PureEngine_a4check.exe (CWD build/Release, the default path dustSeed=0) -> ALIVE=True across the 7 s window (EXITCODE=running), then Stop-Process -Force - the game boots with the new branch present (window/audio/asset pipeline)",
+      "VERIFICATION (c) STRUCTURAL EQUIVALENCE: the diff is src/main.cpp only (+48/-1); the -1 is the original emit line's reindent into the else branch - the executed call with the seed unset is the literal original pe::emit(dustEmitter, burst, dt)",
+      "VERIFICATION (d) the seeded contract: already mutation-proven by Pin 7 (PE-SAG-001-A.1, mentor-approved) - the same deriveSeed id 'arcade-dust', the same emitSeeded, the same config numbers; the wiring routes to exactly that surface",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (114.60 s); git --no-pager diff --stat -- src/ -> only src/main.cpp (+48/-1)",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED, re-verified after ctest)",
+      "MENTOR: the reviewer reads the ACTUAL diff from disk (verdict recorded in results when it lands); APPROVED required before the commit"
+    ],
+    "results": [
+      "A4 IMPLEMENTED (production glue, src/main.cpp only): (1) two block-scope statics after pe::Console console - static unsigned long long dustSeed = 0 (0 = off) + static pe::Rng dustRng(0) (the game owns the stream, the C2/R1a contract; the statics mirror the dustEmitter pattern and persist across resetGame - documented in the comment); (2) ONE additive console command 'dustseed' (the established game-side registerCommand pattern): a bare query echoes the current seed and usage; a manual strict digit parse per the house volume-command convention (no exceptions/errno, signs/junk rejected, u64 overflow rejected by the (max-d)/10 guard); 0 -> 'dust seeding off'; nonzero -> dustRng = pe::Rng(pe::deriveSeed(v, \"arcade-dust\")) - the stream re-derives ONLY in the command, never per frame; (3) the emit site: if (dustSeed != 0) -> emitSeeded with the derived stream; else -> the LITERAL ORIGINAL pe::emit(dustEmitter, burst, dt) (byte-identical default behavior by construction).",
+      "THE HONEST CLAIM (recorded): the seed makes the emission's randomness reproducible GIVEN the same frame sequence (dt values) and player trajectory - the dust stream itself is deterministic (accumulator math + the derived stream); full frame determinism still depends on the input-driven sim. The claim is scoped to the stream, not the whole frame.",
+      "ATTEMPT 1 FAILED (kept on the record): error C3495 'dustSeed': a simple capture must be a variable with automatic storage duration - the first wiring used [&dustSeed, &dustRng] on the block-scope STATICS (statics cannot be simple-captured). FIXED in attempt 2: the lambda takes [] and names the statics directly (standard C++: static-storage names are usable in lambdas without capture); the downstream C4244 cascade vanished with the fix. Distinct-attempt count: 1 of the 2-failed-attempts budget used.",
+      "THE PROTECTED-EXE TECHNIQUE (reusable, recorded): /p:TargetName=<newname> redirects the linker output so a full target build (compile+link) can be verified WITHOUT writing build/Release/PureEngine.exe (CC187A69) or build_verify (F64887A8); the post-build asset copies use TARGET_FILE_DIR (directory, not name) so the override is safe. PureEngine_a4check.exe is an untracked build/ artifact, never staged.",
+      "GATE (i) perf note: the default-path frame is unchanged (the else branch is the same call; the added branch is strictly opt-in/off) - the standing 003.20 protocol numbers remain the production datum; the emit-vs-emitSeeded cost datum is the queued separate slice.",
+      "GATE (j) MENTOR VERDICT: APPROVED (reviewer subagent ses_d5fad9ffbffeLhMVk53aqpSVw6, read the ACTUAL diff from disk): (a) the else branch verified TOKEN-IDENTICAL to HEAD:src/main.cpp:1894 (git show cross-check; only the forced indentation differs - with dustSeed == 0 the runtime path is byte-identical to pre-slice); (b) the statics' semantics verified (initialized once inside main(), persist across resetGame; 0 = off enforced twice - the emit guard AND the command); (c) the parse loop verified with the OVERFLOW GUARD MATH CHECKED BY HAND AT THE BOUNDARY (v=1844674407370955161 with d=5 yields exactly UINT64_MAX; d=6 rejected); (d) the [] lambda verified correct C++ (statics need no capture) with no accidental enclosing-local references; (2) the per-frame stream behavior verified (Rng& by reference advances dustRng across frames; the sole re-derivation is inside the dustseed handler at main.cpp:1071 - the re-derive-per-frame bug class confirmed ABSENT; dustRng appears at exactly three sites); (3) no stale line citations, no other references, no path uses dustRng while dustSeed == 0; (4) the protected exe sha256 independently RECOMPUTED from disk == CC187A695FDB...AEA303D exact match, the a4check artifact present. Non-blocking: (1) IWYU nit - main.cpp consumes Rng/deriveSeed transitively via particles.h:51's seed.h include; a direct include would be explicit (QUEUED hardening, NOT changed post-approval); (2) leading zeros accepted (fine for a seed); (3) the no-arg query convention praised as good parity with volume. Failures found: NONE."
+    ],
+    "failures": [
+      "Attempt 1: the C3495 static-capture compile error (disclosed above, fixed in attempt 2)."
+    ],
+    "git_checkpoint": "cb10745195625c0e4046fc4c1e66ebb3fef1c900",
+    "remaining_risks": [
+      "LIMIT (disclosed): the console command's runtime behavior (typing dustseed 12345 interactively) is code-read + Pin-7-double-verified, NOT runtime-exercised - the console needs interactive input and the games have no automated harness (Specialist B VERIFIED).",
+      "A wiring mutation (e.g., swapping the if/else) is only catchable by an interactive run - the mutation discipline is N/A-for-asserts for this slice (no new asserts; the V2-P6 documented-limit class).",
+      "The fresh PureEngine_a4check.exe sits in build/Release/ (git-ignored, untracked) - a candidate-class artifact; the owner may re-run or delete it.",
+      "QUEUED HARDENING (mentor non-blocking): a direct #include \"seed.h\" in main.cpp would make the transitive dependency explicit (IWYU); requires a rebuild cycle to land, does NOT undermine the committed evidence."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

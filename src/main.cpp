@@ -1034,6 +1034,44 @@ if (clip != animations.end()) {
     // rebound, and resetGame outlives the loop. Toggle/type/submit/draw
     // happen in the PLAYING branch and the draw block below.
     pe::Console console;
+    // --- PE-SAG-001-A.2 (System A4): the OPT-IN dust seed --- //
+    // 0 = off (the std::rand emit() default, byte-identical); nonzero = the
+    // dust emitter routes through emitSeeded with a stream derived from the
+    // master via the registered id "arcade-dust" (the C6 registry in
+    // CHANGE_RECORDS/PE-SAG-001-A.json; the same id Pin 7's representative
+    // double uses in tests/seed_test.cpp - the test IS the production
+    // contract). Set via the "dustseed" command below. The seed persists
+    // across resetGame (reset restores the world, not the console state).
+    static unsigned long long dustSeed = 0;
+    static pe::Rng dustRng(0);
+    pe::registerCommand(console, "dustseed", [](const std::vector<std::string>& args) {
+        if (args.empty()) {
+            return std::string("dustseed <n> - dust master seed (0 = off, std::rand default); current: ")
+                 + std::to_string(dustSeed);
+        }
+        // Manual strict parse (the volume-command convention: no exceptions,
+        // no errno, no extra includes; rejects signs/junk and u64 overflow).
+        const std::string& text = args[0];
+        unsigned long long v = 0;
+        bool ok = !text.empty();
+        for (std::size_t i = 0; ok && i < text.size(); ++i) {
+            const char ch = text[i];
+            if (ch < '0' || ch > '9') { ok = false; break; }
+            const unsigned long long d = static_cast<unsigned long long>(ch - '0');
+            if (v > (0xFFFFFFFFFFFFFFFFull - d) / 10ull) { ok = false; break; }
+            v = v * 10ull + d;
+        }
+        if (!ok) {
+            return std::string("dustseed: not an unsigned 64-bit integer: ") + text;
+        }
+        dustSeed = v;
+        if (v == 0) {
+            return std::string("dust seeding off (std::rand default)");
+        }
+        dustRng = pe::Rng(pe::deriveSeed(v, "arcade-dust"));
+        return std::string("dust master seed set: ") + std::to_string(v)
+             + " (stream derives from arcade-dust)";
+    });
     pe::registerCommand(console, "entities", [&](const std::vector<std::string>&) {
         return std::to_string(activeScene->entities.size()) + " entities";
     });
@@ -1892,7 +1930,16 @@ if (clip != animations.end()) {
                 bool playerMoving = input.isActionDown(window, pe::Action::MoveLeft)
                                  || input.isActionDown(window, pe::Action::MoveRight);
                 if (playerMoving) {
-                    pe::emit(dustEmitter, burst, dt);
+                    if (dustSeed != 0) {
+                        // PE-SAG-001-A.2: the OPT-IN seeded path - the same
+                        // accumulator/skip/cap logic with the unit drawn
+                        // from the derived stream (Pin 7's representative
+                        // double pins this exact contract). The default
+                        // path below is the ORIGINAL call, unchanged.
+                        pe::emitSeeded(dustEmitter, burst, dt, dustRng);
+                    } else {
+                        pe::emit(dustEmitter, burst, dt);
+                    }
                 }
                     // Smooth follow: the camera trails the player so motion
                     // reads against the world (snap follow kept one call
