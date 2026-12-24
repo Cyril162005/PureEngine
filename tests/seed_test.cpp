@@ -239,15 +239,8 @@ int main(int argc, char** argv) {
             e.maxParticles = 10;     // :1891
             return e;
         };
-        auto runDust = [](std::uint64_t master) {
-            pe::Emitter e;
-            e.spawnRate = 3.0f;
-            e.speedMin = 0.5f;
-            e.speedMax = 1.0f;
-            e.lifeMin = 0.3f;
-            e.lifeMax = 0.6f;
-            e.size = 0.1f;
-            e.maxParticles = 10;
+        auto runDust = [&makeDust](std::uint64_t master) {
+            pe::Emitter e = makeDust();   // PE-SAG-001-A.4: the config dedup (the A.1 mentor's drift-risk note)
             pe::Rng rng(pe::deriveSeed(master, "arcade-dust"));
             std::vector<pe::Particle> pool;
             const float dt = 1.0f / 60.0f;
@@ -274,11 +267,17 @@ int main(int argc, char** argv) {
         }
         expect(same, "arcade dust double: the same derived seed must reproduce the identical pool across runs");
         // 2. A different master seed must produce a different pool.
+        //    PE-SAG-001-A.4: the comparisons STRENGTHENED per the A.1
+        //    mentor's named hole - position.x was DEAD (every particle
+        //    copies e.position, so it never differs); velocity.x and life
+        //    are unit-derived and now compared. Pin 6 keeps its original
+        //    house-pattern form (its 003.18 mutation evidence covers it).
         std::vector<pe::Particle> c = runDust(1234567890124ull);
         bool differs = (c.size() != a.size());
         for (std::size_t i = 0; !differs && i < a.size() && i < c.size(); ++i) {
-            differs = c[i].position.x != a[i].position.x ||
-                      c[i].velocity.y != a[i].velocity.y;
+            differs = c[i].velocity.x != a[i].velocity.x ||
+                      c[i].velocity.y != a[i].velocity.y ||
+                      c[i].life != a[i].life;
         }
         expect(differs, "arcade dust double: a different master seed must produce a different pool");
         // 3. The game's drop-newest cap under burst: one dt=10 call attempts
@@ -398,6 +397,12 @@ int main(int argc, char** argv) {
         // allocation) fails loudly. No timing asserts beyond this.
         expect(randMed < 250.0e6 && seedMed < 250.0e6,
                "cost datum: the emission windows must stay under the 250 ms hang-guard ceiling (a guard, not a contract pin)");
+        // PE-SAG-001-A.4: the COUNT PIN (the A.3 mentor's named gap - a
+        // no-op regression in either path would otherwise print '0 spawns'
+        // and still pass the guard). 3.0 * 6000 = 18000 attempts, all under
+        // the lifted cap, so both paths must perform exactly 18000.
+        expect(randCount == 18000 && seedCount == 18000 && randCount == seedCount,
+               "cost datum: both paths must perform the same 18000 spawn attempts (the datum self-validates its work)");
     }
 
     if (g_fail == 0) { std::printf("seed_test: ALL PASS\n"); }

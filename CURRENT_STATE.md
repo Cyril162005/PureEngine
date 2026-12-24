@@ -535,8 +535,8 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `522b500c754ab9ee49f02bfa56f5a8d0d30dc71e` (PE-CONT-001 /
-  PE-SAG-001-A.2: A4 the real consumer wiring — local commit, NOT pushed)
+- **HEAD**: `3e37d8e14e1969bfbb8cdec27c11612812c32dd1` (PE-CONT-001 /
+  PE-SAG-001-A.3: gate (i) closed — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -765,3 +765,33 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   defects fixed; two observations queued). **System A gates a–k are ALL
   exercised.** Remaining: the Part A + Part B owner package and the
   owner-review hard stop.
+- **SYSTEM A COMPLETE — OWNER-REVIEW WAIT STATE (2026-12-23)**: all five
+  subsystems closed (A1–A4 VERIFIED, A5 NOT APPLICABLE/double-blocked);
+  completion gates a–k all exercised; the consolidated Part A + Part B
+  package delivered to the owner (in-conversation, 2026-12-23). **ACTIVE
+  WORK STOPS HERE** pending the owner's rulings: C3 (the consumer-
+  integration contract) and C4 (the dustseed opt-in) are
+  EXPERIMENTALLY-VALIDATED and await OWNER-APPROVED; C5 (the platformer
+  seeded burst) is OWNER DECISION REQUIRED (double-blocked AND vacuous —
+  the burst has no randomness to seed); C6's R1–R5 unified rules are
+  PROPOSED for approval; the seed_test home re-scope (a printed datum in
+  a 'no timing' file) is flagged for the owner's veto window; the queued
+  hardening (the divergence-assert strengthening, the makeDust/runDust
+  dedup, the direct seed.h include, the datum count pin, the datum window
+  ordering) awaits the owner's pick. PE-CONT-001 STAYS OPEN; a completed
+  system is a milestone, not the end. Nothing pushed; the standing churn
+  unstaged (hostile_default.txt, governance logs, Testing/, build_verify/).
+- **A.4 HARDENING EXECUTED (2026-12-24, PE-SAG-001-A.4, VERIFIED)** the
+  mentors' named items, tests-only, NOT decision-dependent (anti-escalation;
+  the wait state stands): (1) the DATUM COUNT PIN — the A.3 '0 spawns still
+  passes' gap closed, both clauses individually load-bearing (MUT-H1/H2);
+  (2) the Pin 7 DIVERGENCE STRENGTHENING — the dead position.x dropped,
+  velocity.x/life added, proven by MUT-H3; Pin 6 untouched; (3) the
+  makeDust/runDust dedup. 3/3 mutations caught by named asserts; every
+  restore SHA-verified + recompile proof; ctest 12/12 (81.73 s); exe
+  CC187A69; MENTOR APPROVED (ses_d5a24df92ffebpSJwLWz9dkzFd). DATUM DATA
+  POINTS: 0.83x (A.3) vs 1.15x (A.4) — run-dependent, brackets 1.0x, the
+  same cost class. Remaining queued: the datum window-ordering
+  alternation; the stale main.cpp line-citation updates. The owner-review
+  wait state stands (C3/C4 approval, C5 revive-or-close, R1–R5, the home
+  re-scope veto, the hardening pick).

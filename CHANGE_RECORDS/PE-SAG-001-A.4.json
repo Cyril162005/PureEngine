@@ -1,0 +1,77 @@
+{
+  "id": "PE-SAG-001-A.4",
+  "date_opened": "2026-12-23",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "System A hardening (the mentors' named, non-blocking items - test-only, not decision-dependent, in-shape per the PE-CONT-001 anti-escalation clause): (1) the DATUM COUNT PIN in the A.3 cost datum (randCount == 18000 && seedCount == 18000 && randCount == seedCount - a future no-op regression in emit()/emitSeeded would otherwise print '0 spawns' and still pass the guard); (2) the PIN 7 DIVERGENCE STRENGTHENING (drop the dead position.x comparison - every particle copies e.position - and add velocity.x + life, closing the mentor's 'a mutation touching only velocity.x/life would be missed' hole; Pin 6 is deliberately NOT touched - its 003.18 mutation evidence covers it as-is and the mentor called the pattern 'a house pattern, not a slice defect'); (3) the makeDust/runDust DEDUP (runDust reuses makeDust() instead of duplicating the 7 config numbers). Tests-only; no production change.",
+  "authorization_ref": "PE-SAG-001-A (the System A record, IN_PROGRESS) + the A.1 mentor report (the two non-blocking weaknesses + the hygiene note) + the A.3 mentor report (the count-pin and ordering observations) + PE-CONT-001 ANTI-ESCALATION (additive, opt-in, breaks no interface, changes no verified behaviour, touches no CMake, adds no dependency, no owner-reserved surface: implement, do not ask). The SAG-001 owner-review boundary halts changes DEPENDING ON unresolved decisions - these do not.",
+  "target_files": [
+    "tests/seed_test.cpp",
+    "src/particles.h",
+    "CHANGE_RECORDS/PE-SAG-001-A.4.json",
+    "CHANGE_RECORDS/PE-SAG-001-A.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "existing_behaviour": "The A.3 cost datum prints the ns/spawn datum with only a 250 ms hang-guard assert - a no-op regression in either path would print '0 spawns' and pass (the mentor's gap). Pin 7's divergence assert compares position.x (dead: both runs copy e.position) and velocity.y only - a mutation equalizing velocity.y but not velocity.x/life would be missed if pool sizes coincide. runDust duplicates makeDust's 7 config numbers (the A.1 mentor's drift-risk note).",
+  "intended_behaviour": "(1) After the datum windows: expect(randCount == 18000 && seedCount == 18000 && randCount == seedCount, \"cost datum: both paths must perform the same 18000 spawn attempts (the datum self-validates its work)\") - 3.0 * 6000 = 18000 exactly, deterministic in both paths. (2) Pin 7's divergence loop compares velocity.x, velocity.y, and life (position.x dropped as dead); the assert MESSAGE is unchanged. (3) runDust = pe::Emitter e = makeDust(); + the Rng/pool/dt loop (the 7 duplicated literals removed).",
+  "dependencies": ["the existing seed_test structure (Pins 1-7 + the datum)"],
+  "compatibility_risks": [
+    "Tests-only COMMIT: no production change lands; PureEngine.exe untouched",
+    "src/particles.h is a MUTATION-ONLY target (added after the gate correctly DENIED the first mutation edit - the record had omitted it): each mutation is applied (edit tool, gate-covered), built, caught by its named assert, and restored to the SHA-verified backup (7D147C17...) within the same step; the committed diff never contains mutation residue - verified by git --no-pager diff --stat -- src/ being empty after every cycle",
+    "Pin 6 and the 003.18 mutation evidence are deliberately UNTOUCHED",
+    "The strengthened divergence assert is strictly MORE sensitive (a superset of the old comparisons minus the dead one)"
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target seed_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\seed_test.exe -> ALL PASS (Pins 1-7 + the datum + the NEW count pin), the COST-DATUM lines unchanged in shape, exit 0",
+    "MUT-H1 (emitSeeded's guard mutated to return always): the count pin must FAIL on the seeded clause (seedCount 0) AND the divergence assert fails (both pools empty); restore, SHA-verified, mtime bumped, recompile confirmed, re-run ALL PASS",
+    "MUT-H2 (emit's guard mutated to return always): the count pin must FAIL on the rand clause (randCount 0) while the seeded clause holds; restore as above",
+    "MUT-H3 (the A3-5 class re-run: a fixed 0.5 unit in emitSeeded): the STRENGTHENED divergence assert must FAIL (identical non-empty pools); restore as above",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; the MESH-PIN LEDGER line quoted",
+    "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+    "git --no-pager diff --stat -- src/ -> EMPTY; git --no-pager diff --check -> exit 0",
+    "MENTOR: the reviewer reads the ACTUAL diff; APPROVED required before the commit"
+  ],
+  "rollback": "Revert the three seed_test.cpp hunks (the count pin, the divergence loop, the runDust dedup); revert the record/ledger lines.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "tests/seed_test.cpp",
+      "CHANGE_RECORDS/PE-SAG-001-A.4.json",
+      "CHANGE_RECORDS/PE-SAG-001-A.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target seed_test -- /m:1 -> BUILD_EXIT=0 (117.5 s)",
+      "cd build && .\\Release\\seed_test.exe -> ALL PASS including the NEW count pin ('cost datum: both paths must perform the same 18000 spawn attempts') and the strengthened divergence; the COST-DATUM lines printed; SEED_EXIT=0. RUN-NOTE: the datum shifted this run (std::rand 412 ns vs seeded 475 ns, ratio 1.15x vs A.3's 0.83x) - the two data points bracket 1.0x, confirming the mentor's ordering-bias observation and the run-dependent ratio (the same cost class either way); both runs recorded as data, neither a contract",
+      "MUT-H1 (emitSeeded's guard -> if(true) return): RUN1 FAILED exit 1 with 'FAIL: cost datum: both paths must perform the same 18000 spawn attempts' (the seeded clause: seedCount 0) PLUS the divergence, non-empty, and cap asserts (all seeded-path pools empty) - the count pin's rand clause still held; restore from the backup -> SHA 7D147C17... MATCH, mtime BUMPED, the TU recompile confirmed, RUN2 ALL PASS; git --no-pager diff --stat -- src/ -> EMPTY",
+      "MUT-H2 (emit()'s guard -> if(true) return, disambiguated by the emit-unique '(see note above)' cap comment): RUN1 FAILED exit 1 with the count pin (the rand clause: randCount 0) while EVERY seeded-path assert passed - the two count-pin clauses individually load-bearing; same restore protocol -> clean",
+      "MUT-H3 (a fixed 0.5 unit in emitSeeded - the A3-5 class re-run for the STRENGTHENED assert): RUN1 FAILED exit 1 with 'FAIL: arcade dust double: a different master seed must produce a different pool' (identical non-empty pools) plus Pin 6's M-2-class double-catch, while the count pin held; same restore protocol -> clean",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (81.73 s)",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+      "git --no-pager diff --stat -- src/ -> EMPTY; git --no-pager diff --check -> exit 0",
+      "MENTOR: the reviewer reads the ACTUAL diff (verdict recorded in results when it lands); APPROVED required before the commit",
+      "GATE (j) MENTOR VERDICT: APPROVED (reviewer subagent ses_d5a24df92ffebpSJwLWz9dkzFd, read the ACTUAL diff from disk): the count pin's math verified EXACT-CORRECT (3.0f * 6000.0f = 18000.0f exactly representable, the while-loop decrements by exact 1.0f, the accumulator lands on 0.0 - == 18000 is not float-fragile); the strengthening verified STRICTLY MORE SENSITIVE (the old signal set {position.x (== f(velocity.x)), velocity.y} is a subset of the new {velocity.x, velocity.y, life}; no false-failure risk - fixed seeds are deterministic); the dedup verified behavior-identical (makeDust sets the same 7 fields the inline body set; the A.1 cross-run determinism evidence remains valid); the config parity re-confirmed against main.cpp:1923-1929; the disk hashes independently recomputed (the exe CC187A69 exact match; src/particles.h == the restore SHA - no mutation residue; src/ diff empty); the mutation stories verified consistent with no impossibilities (H2 is 'precisely the per-path diagnosis the A.3 gap demanded'). NON-BLOCKING: the seed_test.cpp:223 field comments cite main.cpp:1883-1891 - the config now lives at main.cpp:1923-1929 (the drift predates this slice; the dedup makes makeDust the single point tracking it - queued)."
+    ],
+    "results": [
+      "A.4 HARDENING LANDED (tests-only): (1) the DATUM COUNT PIN closes the A.3 mentor's named gap (a no-op regression would have printed '0 spawns' and passed the guard) - both clauses individually load-bearing (MUT-H1 the seeded clause, MUT-H2 the rand clause); (2) the PIN 7 DIVERGENCE STRENGTHENING closes the A.1 mentor's named hole (the dead position.x dropped; velocity.x + life added) - proven by MUT-H3; Pin 6 deliberately UNTOUCHED (its 003.18 evidence covers the house-pattern form); (3) the makeDust/runDust DEDUP removes the A.1 mentor's drift risk (runDust reuses makeDust via [&makeDust]).",
+      "ALL THREE MUTATIONS CAUGHT by their named asserts; every restore SHA-verified (7D147C17...) with the mtime bumped, the TU recompile confirmed, the re-run ALL PASS, and src/ diff empty after every cycle.",
+      "DATUM UPDATE (two recorded data points): 2026-12-23 run A.3: rand 227 / seeded 189 ns/spawn (0.83x); run A.4 (post-hardening, same host): rand 412 / seeded 475 ns/spawn (1.15x) - the ratio is run-dependent (the ordering bias + host load) and brackets 1.0x: the honest conclusion is the SAME COST CLASS, no meaningful emission-cost penalty for the A.4 opt-in path. Both runs recorded as data, neither a contract; the ordering-alternation hardening stays queued.",
+      "GOVERNANCE NOTE: the gate correctly DENIED the first MUT-H1 edit (the A.4 record had omitted src/particles.h from target_files) - fixed by adding the mutation-only target with the full disclosure; the gate catch is recorded here as designed behavior.",
+      "TEST-FIRST NOTE: the three new/strengthened asserts were written BEFORE their mutation cycles (the A.4 build ran all-green first, then each mutation was applied to the committed production code and caught) - the loop's step-7 order (build, then mutate each new assert)."
+    ],
+    "failures": [
+      "The first MUT-H1 edit was DENIED by the gate (the record's target_files omitted src/particles.h) - the record was amended (the mutation-only target + the disclosure) and the gate re-run EXIT=0; the denial itself is recorded as designed fail-closed behavior."
+    ],
+    "git_checkpoint": "3e37d8e14e1969bfbb8cdec27c11612812c32dd1",
+    "remaining_risks": [
+      "The count pin hardcodes 18000 (3.0 * 6000): a future legitimate config change to the datum's spawnRate/dt must update the pin - the constant is documented in the assert comment.",
+      "The strengthened divergence assert could in principle false-fail if two different seeds produced pools identical in velocity.x, velocity.y, AND life for every particle while legitimately differing elsewhere (e.g. position.z-only differences) - position is emitter-copied so the only unit-derived fields ARE velocity/life; the risk is nominal.",
+      "QUEUED (the mentor's pre-existing note): the seed_test.cpp config citations say main.cpp:1883-1891; the config now lives at main.cpp:1923-1929 (the A.2 insertion shifted it). The dedup makes makeDust the single point tracking the drift - update the citations in any future slice touching that region.",
+      "The mentor's non-blocking observations folded into the queue: the count capture samples window 0 only (identical configs make it nominal); the 18000 brittleness is acceptable (the pin sits 5 lines below its deriving literals with the derivation in the comment)."
+    ],
+    "final_status": "VERIFIED"
+  }
+}
