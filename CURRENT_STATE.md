@@ -535,8 +535,8 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `3e37d8e14e1969bfbb8cdec27c11612812c32dd1` (PE-CONT-001 /
-  PE-SAG-001-A.3: gate (i) closed — local commit, NOT pushed)
+- **HEAD**: `c851be9880f0fe2b7228863b41da1b6ef79afbb7` (PE-CONT-001 /
+  PE-SAG-001-A.4: the mentors' hardening — local commit, NOT pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -795,3 +795,95 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   alternation; the stale main.cpp line-citation updates. The owner-review
   wait state stands (C3/C4 approval, C5 revive-or-close, R1–R5, the home
   re-scope veto, the hardening pick).
+- **SYSTEM A REVIEW + GITHUB-FIRST BACKUP PREPARATION (owner instruction,
+  2026-12-25) — the wait state continues; NO PUSH, no new system**:
+  - **THE PERMANENT BACKUP POLICY (owner ruling; binding on PE-CONT-001,
+    PE-SAG-001 and all future work; permanent until the owner changes
+    it)**: GitHub is the primary backup for committed work; milestone
+    local commits; every publication requires explicit owner approval;
+    after each approved push verify the actual remote HEAD with
+    `git ls-remote` against the intended local HEAD and record the date,
+    branch and backed-up HEAD; no indefinite local-only accumulation — a
+    backup review is prepared at every system owner-review boundary;
+    never push unverified production work; keep unfinished work separate
+    from the approved range; never touch protected files to facilitate a
+    push; on push failure or block, preserve all commits, report the
+    exact state, never force-push or rewrite remote history; uncommitted
+    work is not backed up until reviewed and committed. Every consolidated
+    report states: local HEAD, remote HEAD, ahead/behind, last successful
+    backup, uncommitted work present, whether the latest verified
+    milestone is backed up. Preparation authorised; publication NOT.
+  - **THE A4-SCOPE CORRECTION (review item 1)**: subsystem A4 (the
+    dustseed wiring) was delivered by SLICE PE-SAG-001-A.2 (commit
+    `522b500`, src/main.cpp:1045-1075 the statics + the registration,
+    :1933-1941 the emit-site branch); SLICE PE-SAG-001-A.4 (`c851be9`)
+    was tests-only hardening. The subsystem-A4 / slice-A.4 naming
+    collision is corrected here. RUNTIME-TRACE LIMIT (disclosed in A.2,
+    restated for the owner): the console command is NOT
+    runtime-exercised (no unit harness for main.cpp; the console needs
+    interactive input) — the command→emitter reach is established by the
+    code structure (the handler sets the static the emit-site reads; the
+    sole re-derivation sits inside the handler), the A.2 mentor's
+    independent code-read, and the boot-alive launch; the default path's
+    byte-identity is structural (the token-identical else branch, the
+    mentor's git-show cross-check) plus the 003.18 capture protocol for
+    emit() itself; the seeded path's determinism is Pin 7's 5/5-mutation
+    contract. If the owner requires a runtime trace, funding a harness is
+    a new owner decision.
+  - **THE A5 EXCLUSION RE-VERIFIED (review item 2)**: the original
+    justification stands verbatim from CHANGE_RECORDS/PE-SAG-001-A.json:
+    "DOUBLE-BLOCKED, escalated as OWNER DECISION REQUIRED: (1)
+    games/platformer/platformer.cpp would need seed.cpp linked
+    (emitSeeded->nextFloat01 is defined in seed.cpp - seed.h is
+    declarations-only, the .h/.cpp split) but the Platformer CMake target
+    does not compile seed.cpp ... - a CMake edit, which the NEVER-list
+    forbids; (2) games/ has NO FILE_MAP mapping (72 entries, zero games/
+    paths) so write-intent would fail." PLUS the Specialist B decisive
+    finding: "the platformer burst is ALREADY DETERMINISTIC - the fan
+    angle is a pure function of the loop index (platformer.cpp:108-109) -
+    there is NO randomness to seed, so a seeded burst would change
+    nothing today." STILL HOLDS (re-verified 2026-12-22; nothing has
+    changed since). Uncovered functionality: NONE. The owner decision
+    (revive via a CMake+FILE_MAP change, or close permanently) remains
+    reserved.
+  - **THE PERFORMANCE LIMIT (review item 3, recorded)**: the A.3 (0.83x)
+    and A.4 (1.15x) ratios each measure the median per-spawn cost of
+    emitSeeded relative to emit() over 5 windows x 18000 identical
+    spawns (the same workload both paths), same host (i3-3120M), one
+    session per pair but NOT across sessions, run order FIXED (rand
+    first — the mentor's warm-allocator bias toward seeded), 5 samples
+    per path, no repeated sessions, no confidence interval. Two
+    single-session observations CANNOT establish a detection threshold;
+    a defensible detectable effect size needs a paired alternating-order
+    design over repeated sessions (>= 30 paired windows), a confidence
+    interval, and a declared practical threshold. **"Same cost class" is
+    NOT a performance pass.** No new benchmarks now (the owner's
+    ruling); the queued window-ordering alternation belongs to any
+    future measured pass. Future performance claims must state workload,
+    sample count, median/range, protocol, the detectable effect size if
+    known, and the error sources.
+  - **BACKUP PREP RESULTS (4a-4g, prepare-only; the detail in the owner
+    package Part C)**: 4a PASS (origin -> the SSH alias
+    git@github-pureengine:Cyril162005/PureEngine.git, tracking
+    origin/main, no embedded credentials); 4b PASS (ls-remote main =
+    13238239... == the local tracking ref; in the local object store;
+    merge-base --is-ancestor exit 0 — a plain push fast-forwards); 4c the
+    range = 40 commits (all complete, gate-verified slices or docs
+    pointers — the inventory in the package); 4d scans PASS (the largest
+    changed file 621,800 bytes; nothing near 50 MB; no credential-shaped
+    lines; no build output or binaries); 4e the uncommitted work listed
+    separately below; **THE GATE: PASS — zero commits in the range touch
+    any protected path** (nuance disclosed: assets/hostile_default.txt IS
+    a tracked protected path pre-dating the range; its working-tree churn
+    was never staged); 4f the plan: `git push origin main` (no force
+    flags), the post-push check `git ls-remote origin refs/heads/main`
+    must equal the intended local HEAD; 4g NO BLOCKERS.
+  - **THE UNCOMMITTED WORK (4e, listed separately — GitHub cannot back
+    these up until reviewed and committed)**: IMPORTANT (the next docs
+    commit): CURRENT_STATE.md (the pointer rider + this policy/review
+    block). RUNTIME DIAGNOSTICS (tracked, churned, unstaged):
+    governance/logs/gate.log + preflight_debug.log. PROTECTED CHURN
+    (never staged, the owner decides): assets/hostile_default.txt.
+    UNTRACKED DISPOSABLE/PROTECTED: Testing/ (ctest residue),
+    build_verify/ (the candidate F64887A8 tree) — plus build/ (git-
+    ignored) holding PureEngine_a4check.exe.
