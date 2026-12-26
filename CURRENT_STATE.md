@@ -535,9 +535,9 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `1b06597afcb7b006bfe501b2cc1e89f579fb5133` (PE-CONT-001 /
-  PE-SAG-001: System A review + the backup policy — local commit, NOT
-  pushed)
+- **HEAD**: `e6a96835e2bf11b88c1f991869de0dbc6f1725d8` (PE-CONT-001 /
+  PE-SAG-001-A.5: the paired measurement protocol — local commit, NOT
+  pushed; origin/main = 1b06597 per the owner's backup, ahead 1)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
