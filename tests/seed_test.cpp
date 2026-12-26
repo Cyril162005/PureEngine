@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <chrono>   // PE-SAG-001-A.3: the emission cost datum (printed only - no timing asserts)
+#include <cmath>    // PE-SAG-001-A.5: the paired log-ratio resolution (std::log/sqrt/exp)
 #include "seed.h"
 #include "../src/particles.h"   // PE-AUTO-003.18: the seeded-emitter pins
 
@@ -220,7 +221,9 @@ int main(int argc, char** argv) {
 
     // --- Pin 7 (PE-SAG-001-A.1 / System A3): the ARCADE DUST representative
     // double --- //
-    // The arcade's EXACT dust-emitter configuration (src/main.cpp:1883-1891,
+    // The arcade's EXACT dust-emitter configuration (src/main.cpp:1920-1931
+    // as of HEAD 1b06597 - the A.2 insertion shifted the lines; the content
+    // is authoritative,
     // Step 110): spawnRate 3.0, speed 0.5-1.0, life 0.3-0.6, size 0.1,
     // maxParticles 10. This is the representative consumer double for the
     // seeded emission contract (System A gate d allows doubles): the real
@@ -230,13 +233,13 @@ int main(int argc, char** argv) {
     {
         auto makeDust = []() {
             pe::Emitter e;
-            e.spawnRate = 3.0f;      // main.cpp:1885
-            e.speedMin = 0.5f;       // :1886
-            e.speedMax = 1.0f;       // :1887
-            e.lifeMin = 0.3f;        // :1888
-            e.lifeMax = 0.6f;        // :1889
-            e.size = 0.1f;           // :1890
-            e.maxParticles = 10;     // :1891
+            e.spawnRate = 3.0f;      // main.cpp:1923
+            e.speedMin = 0.5f;       // :1924
+            e.speedMax = 1.0f;       // :1925
+            e.lifeMin = 0.3f;        // :1926
+            e.lifeMax = 0.6f;        // :1927
+            e.size = 0.1f;           // :1928
+            e.maxParticles = 10;     // :1929
             return e;
         };
         auto runDust = [&makeDust](std::uint64_t master) {
@@ -342,56 +345,123 @@ int main(int argc, char** argv) {
     // same class as the default std::rand path? Same emitter math (the
     // arcade dust numbers, cap lifted to 200000 for bulk spawns), same
     // spawn count both ways (the accumulator math is identical); only the
-    // RNG source differs. 5 windows per path, the MEDIAN ns/spawn printed.
+    // RNG source differs. PE-SAG-001-A.5: 32 windows (16 pairs) in
+    // ALTERNATING order; the per-path median + range, the paired-ratio
+    // median + range, and the paired log-ratio resolution are printed.
     {
-        const int kWindows = 5;
-        const float kDt = 6000.0f;   // 3.0 * 6000 = 18000 spawn attempts/window
-        double randNs[kWindows] = {0, 0, 0, 0, 0};
-        double seedNs[kWindows] = {0, 0, 0, 0, 0};
+        // PE-SAG-001-A.5: the PAIRED ALTERNATING-ORDER protocol (the
+        // owner's HARDENING PICK ruling, 2026-12-25). DECLARED PRACTICAL
+        // THRESHOLD (stated before measuring): the protocol's resolution
+        // is the printed detectable-effect-size statement (about +/- 2
+        // standard errors of the mean paired log-ratio); a paired
+        // median-ratio deviation from 1.0 LARGER than that resolution is
+        // detectable, effects smaller are NOT. The per-path medians and
+        // the paired-ratio range are the interval; the datum stays
+        // host/load-dependent and is never a contract.
+        const int kWindows = 32;      // 16 pairs, >= the owner's 30-window floor
+        const float kDt = 6000.0f;    // 3.0 * 6000 = 18000 spawn attempts/window
+        double randNs[kWindows], seedNs[kWindows], pairRatio[kWindows];
         std::size_t randCount = 0, seedCount = 0;
-        for (int w = 0; w < kWindows; ++w) {
-            {
-                pe::Emitter e;
-                e.spawnRate = 3.0f;
-                e.speedMin = 0.5f; e.speedMax = 1.0f;
-                e.lifeMin = 0.3f; e.lifeMax = 0.6f;
-                e.size = 0.1f;
-                e.maxParticles = 200000;   // the cap lifted: bulk spawns
-                std::vector<pe::Particle> pool;
-                const auto t0 = std::chrono::steady_clock::now();
-                pe::emit(e, pool, kDt);    // the default std::rand path
-                const auto t1 = std::chrono::steady_clock::now();
-                randNs[w] = std::chrono::duration<double, std::nano>(t1 - t0).count();
-                if (w == 0) randCount = pool.size();
-            }
-            {
-                pe::Emitter e;
-                e.spawnRate = 3.0f;
-                e.speedMin = 0.5f; e.speedMax = 1.0f;
-                e.lifeMin = 0.3f; e.lifeMax = 0.6f;
-                e.size = 0.1f;
-                e.maxParticles = 200000;
-                pe::Rng rng(pe::deriveSeed(1234567890123ull, "arcade-dust"));
-                std::vector<pe::Particle> pool;
-                const auto t0 = std::chrono::steady_clock::now();
-                pe::emitSeeded(e, pool, kDt, rng);   // the derived-stream path
-                const auto t1 = std::chrono::steady_clock::now();
-                seedNs[w] = std::chrono::duration<double, std::nano>(t1 - t0).count();
-                if (w == 0) seedCount = pool.size();
-            }
-        }
-        auto med5 = [](double v[5]) {
-            double s[5] = {v[0], v[1], v[2], v[3], v[4]};
-            for (int i = 0; i < 4; ++i) for (int j = i + 1; j < 5; ++j) if (s[j] < s[i]) { double t = s[i]; s[i] = s[j]; s[j] = t; }
-            return s[2];
+        auto runRandWindow = [&]() {
+            pe::Emitter e;
+            e.spawnRate = 3.0f;
+            e.speedMin = 0.5f; e.speedMax = 1.0f;
+            e.lifeMin = 0.3f; e.lifeMax = 0.6f;
+            e.size = 0.1f;
+            e.maxParticles = 200000;   // the cap lifted: bulk spawns
+            std::vector<pe::Particle> pool;
+            const auto t0 = std::chrono::steady_clock::now();
+            pe::emit(e, pool, kDt);    // the default std::rand path
+            const auto t1 = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::nano>(t1 - t0).count();
         };
-        const double randMed = med5(randNs);
-        const double seedMed = med5(seedNs);
+        auto runSeededWindow = [&]() {
+            pe::Emitter e;
+            e.spawnRate = 3.0f;
+            e.speedMin = 0.5f; e.speedMax = 1.0f;
+            e.lifeMin = 0.3f; e.lifeMax = 0.6f;
+            e.size = 0.1f;
+            e.maxParticles = 200000;
+            pe::Rng rng(pe::deriveSeed(1234567890123ull, "arcade-dust"));
+            std::vector<pe::Particle> pool;
+            const auto t0 = std::chrono::steady_clock::now();
+            pe::emitSeeded(e, pool, kDt, rng);   // the derived-stream path
+            const auto t1 = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::nano>(t1 - t0).count();
+        };
+        for (int w = 0; w < kWindows; ++w) {
+            // ALTERNATING ORDER: even windows rand-first, odd seeded-first
+            // (the mentors' warm-allocator bias removed by design).
+            if (w % 2 == 0) {
+                randNs[w] = runRandWindow();
+                seedNs[w] = runSeededWindow();
+            } else {
+                seedNs[w] = runSeededWindow();
+                randNs[w] = runRandWindow();
+            }
+            pairRatio[w] = (randNs[w] > 0.0) ? (seedNs[w] / randNs[w]) : 0.0;
+        }
+        // Count sampling: the FIRST rand window and the FIRST seeded
+        // window (the pool sizes are order- and window-independent - the
+        // accumulator math is identical; the A.4 count pin asserts both).
+        {
+            pe::Emitter e;
+            e.spawnRate = 3.0f; e.speedMin = 0.5f; e.speedMax = 1.0f;
+            e.lifeMin = 0.3f; e.lifeMax = 0.6f; e.size = 0.1f;
+            e.maxParticles = 200000;
+            std::vector<pe::Particle> pool;
+            pe::emit(e, pool, kDt);
+            randCount = pool.size();
+        }
+        {
+            pe::Emitter e;
+            e.spawnRate = 3.0f; e.speedMin = 0.5f; e.speedMax = 1.0f;
+            e.lifeMin = 0.3f; e.lifeMax = 0.6f; e.size = 0.1f;
+            e.maxParticles = 200000;
+            pe::Rng rng(pe::deriveSeed(1234567890123ull, "arcade-dust"));
+            std::vector<pe::Particle> pool;
+            pe::emitSeeded(e, pool, kDt, rng);
+            seedCount = pool.size();
+        }
+        auto medN = [](double* v, int n) {
+            double s[kWindows];
+            for (int i = 0; i < n; ++i) s[i] = v[i];
+            for (int i = 0; i < n - 1; ++i) for (int j = i + 1; j < n; ++j) if (s[j] < s[i]) { double t = s[i]; s[i] = s[j]; s[j] = t; }
+            return (n % 2 == 1) ? s[n / 2] : 0.5 * (s[n / 2 - 1] + s[n / 2]);
+        };
+        auto minN = [](double* v, int n) { double m = v[0]; for (int i = 1; i < n; ++i) if (v[i] < m) m = v[i]; return m; };
+        auto maxN = [](double* v, int n) { double m = v[0]; for (int i = 1; i < n; ++i) if (v[i] > m) m = v[i]; return m; };
+        const double randMed = medN(randNs, kWindows);
+        const double seedMed = medN(seedNs, kWindows);
+        const double ratioMed = medN(pairRatio, kWindows);
+        // The paired log-ratio mean/sd -> the DETECTABLE EFFECT SIZE
+        // (about +/- 2 standard errors of the mean at this sample size).
+        double sumLog = 0.0, sumLog2 = 0.0;
+        for (int w = 0; w < kWindows; ++w) {
+            const double lg = std::log(pairRatio[w]);
+            sumLog += lg; sumLog2 += lg * lg;
+        }
+        const double meanLog = sumLog / kWindows;
+        const double varLog = (sumLog2 - kWindows * meanLog * meanLog) / (kWindows - 1);
+        const double sdLog = std::sqrt(varLog > 0.0 ? varLog : 0.0);
+        const double seMeanLog = sdLog / std::sqrt(static_cast<double>(kWindows));
+        const double resolution = 2.0 * seMeanLog;   // in log units
         std::printf("COST-DATUM: spawns/window %zu (std::rand) vs %zu (seeded)\n", randCount, seedCount);
-        std::printf("COST-DATUM: emit (std::rand)  median %.0f ns/spawn\n", randCount ? randMed / static_cast<double>(randCount) : 0.0);
-        std::printf("COST-DATUM: emitSeeded (xoshiro) median %.0f ns/spawn\n", seedCount ? seedMed / static_cast<double>(seedCount) : 0.0);
-        std::printf("COST-DATUM: seeded/rand ratio %.2fx (host- and load-dependent; a datum, not a contract)\n",
-                    randMed > 0.0 ? seedMed / randMed : 0.0);
+        std::printf("COST-DATUM: emit (std::rand)  median %.0f ns/spawn  range [%.0f, %.0f]  (%d windows)\n",
+                    randCount ? randMed / static_cast<double>(randCount) : 0.0,
+                    randCount ? minN(randNs, kWindows) / static_cast<double>(randCount) : 0.0,
+                    randCount ? maxN(randNs, kWindows) / static_cast<double>(randCount) : 0.0, kWindows);
+        std::printf("COST-DATUM: emitSeeded (xoshiro) median %.0f ns/spawn  range [%.0f, %.0f]\n",
+                    seedCount ? seedMed / static_cast<double>(seedCount) : 0.0,
+                    seedCount ? minN(seedNs, kWindows) / static_cast<double>(seedCount) : 0.0,
+                    seedCount ? maxN(seedNs, kWindows) / static_cast<double>(seedCount) : 0.0);
+        std::printf("COST-DATUM: paired ratio  median %.3fx  range [%.3f, %.3f]  (alternating order)\n",
+                    ratioMed, minN(pairRatio, kWindows), maxN(pairRatio, kWindows));
+        std::printf("COST-DATUM: DETECTABLE EFFECT SIZE: paired log-ratio mean %.4f, sd %.4f, resolution about +/-%.4f in log units (the mean-ratio interval about x%.2f - x%.2f)\n",
+                    meanLog, sdLog, resolution,
+                    std::exp(meanLog - resolution),
+                    std::exp(meanLog + resolution));
+        std::printf("COST-DATUM: host- and load-dependent; a datum, not a contract; effects smaller than the resolution are NOT detectable by this protocol\n");
         // The disclosed GUARD (not a contract pin - the 003.20 hang-guard
         // class): a pathological regression (e.g. an accidental per-spawn
         // allocation) fails loudly. No timing asserts beyond this.

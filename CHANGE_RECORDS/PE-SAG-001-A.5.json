@@ -1,0 +1,69 @@
+{
+  "id": "PE-SAG-001-A.5",
+  "date_opened": "2026-12-25",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "The HARDENING PICK the owner APPROVED (2026-12-25): the paired alternating-order measurement protocol for the emission cost datum - tests-only, >= 30 paired windows, ALTERNATING run order (even windows rand-first, odd seeded-first, removing the warm-allocator bias the mentors named), an interval (per-path median + range; the paired-ratio median + range), a DECLARED practical threshold, and the DETECTABLE EFFECT SIZE recorded (the paired log-ratio standard error, computed in-code). This authorizes that ONE measurement slice and supersedes the earlier 'no new benchmarks' ruling for it ONLY. FOLDED IN: the stale line-citation fix (the A.4 mentor's pre-existing note - the seed_test config citations say main.cpp:1883-1891; the config now lives at main.cpp:1920-1931, verified by grep). Tests-only; no production change. Until this protocol exists, 'same cost class' / 'no regression' are NOT passes.",
+  "authorization_ref": "PE-SAG-001-A (the System A record, IN_PROGRESS) + the owner's HARDENING PICK ruling (2026-12-25): 'HARDENING PICK - APPROVED: the paired alternating-order measurement protocol, tests-only, in shape. >=30 paired windows, alternating order, interval, declared practical threshold, record the detectable effect size. This authorises that one measurement slice and supersedes the earlier no-new-benchmarks ruling for it only. One heavy tool at a time. Until it exists, same cost class / no regression are not passes.'",
+  "target_files": [
+    "tests/seed_test.cpp",
+    "CHANGE_RECORDS/PE-SAG-001-A.5.json",
+    "CHANGE_RECORDS/PE-SAG-001-A.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "existing_behaviour": "The A.3/A.4 datum: 5 windows, FIXED order (rand first each window - the warm-allocator bias toward the seeded path the mentors named twice), medians printed, the 250 ms guard + the 18000 count pin. The recorded ratios (0.83x, 1.15x) are two single-session 5-sample medians with a fixed order - per the owner's item-3 ruling they CANNOT establish a detection threshold.",
+  "intended_behaviour": "The datum block restructured: the two timing bodies become local lambdas (runRandWindow, runSeededWindow); the window loop calls them in ALTERNATING order (w % 2 == 0 -> rand first; else seeded first), >= 30 windows (use 32: 16 pairs). Per path: the median + the min/max ns/spawn. PAIRED: per window the ratio seeded/rand is recorded; the printed output gains: the paired-ratio median, the paired-ratio range, the mean + standard deviation of the paired log-ratios, and the DETECTABLE EFFECT SIZE statement (about +/- 2 standard errors of the mean log-ratio - the resolution the protocol supports at this sample size). THE DECLARED PRACTICAL THRESHOLD (in the check's comment, stated before measuring): a paired median-ratio deviation from 1.0 exceeding the printed resolution is detectable; effects smaller are not. ALL EXISTING ASSERTS SURVIVE: the 250 ms guard (per-path medians), the 18000 count pin (the counts are order-independent). NO NEW ASSERTS (the restructure is a measurement-protocol change - N/A-for-asserts, the A.2/A.3 disclosed class). FOLDED-IN CITATION FIX: seed_test.cpp:223 'src/main.cpp:1883-1891' -> 'src/main.cpp:1920-1931 (the line numbers as of HEAD 1b06597; the content is authoritative)' + the per-field comments :1885-:1891 -> :1923-:1929 (grep-verified 2026-12-25).",
+  "dependencies": ["the existing datum block (A.3/A.4)", "<chrono> + <cmath> (stdlib; <cmath> for sqrt/std::log - stdlib headers, not dependencies)"],
+  "compatibility_risks": [
+    "Tests-only COMMIT: no production change; PureEngine.exe untouched",
+    "The restructure must keep ALL existing asserts intact (the guard, the count pin) - the suite re-run proves it",
+    "The datum remains host/load-dependent - the printed resolution statement is the honest claim",
+    "<cmath> is a NEW INCLUDE for seed_test (stdlib, not a dependency - the same class as <chrono> in A.3)"
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target seed_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\seed_test.exe -> ALL PASS with the protocol output: >= 32 windows, the per-path median + range, the paired-ratio median + range, the log-ratio mean/sd + the detectable-effect-size statement; the count pin (18000 both) and the guard green",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; the MESH-PIN LEDGER line quoted",
+    "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+    "git --no-pager diff --stat -- src/ -> EMPTY; git --no-pager diff --check -> exit 0",
+    "MENTOR: the reviewer reads the ACTUAL diff (the alternation, the pairing math, the resolution statement); APPROVED required before the commit"
+  ],
+  "rollback": "Revert the datum restructure + the citation lines in tests/seed_test.cpp; revert the record/ledger lines.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "tests/seed_test.cpp",
+      "CHANGE_RECORDS/PE-SAG-001-A.5.json",
+      "CHANGE_RECORDS/PE-SAG-001-A.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target seed_test -- /m:1 -> BUILD_EXIT=0 (run 1: 212.3 s; the print-fix rebuild: fast incremental)",
+      "cd build && .\\Release\\seed_test.exe -> ALL PASS in BOTH runs with the protocol output; RUN 1 (2026-12-25): rand median 151 ns/spawn range [134, 245], seeded 125 range [113, 271], paired ratio median 0.845x range [0.555, 1.719], log-ratio mean -0.1331 sd 0.2256 resolution +/-0.0798 (a misfired ternary guard printed 'x0.00' for the lower bound - FIXED); RUN 2 (post-fix): rand median 359 range [171, 2621], seeded 218 range [127, 2044], paired median 0.705x range [0.068, 2.286], log-ratio mean -0.6327 sd 0.8692 resolution +/-0.3073, the mean-ratio interval [0.39x, 0.72x] printed correctly; the count pin (18000 both) and the 250 ms guard PASS in both; SEED_EXIT=0 both",
+      "ctest --test-dir build -C Release --output-on-failure -> '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (39.84 s post-fix)",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+      "git --no-pager diff --stat -- src/ -> EMPTY (tests-only slice)",
+      "MENTOR: the reviewer reads the ACTUAL diff (verdict recorded in results when it lands); APPROVED required before the commit",
+      "GATE (j) MENTOR VERDICT: APPROVED (reviewer subagent ses_d502f2c1dffes4rdhA4jm1pSm0, read the ACTUAL diff from disk): hunk-by-hunk verified - the alternation real (:390-399), the timing lambdas wrap ONLY the emit calls (the setup/deriveSeed outside - matching real engine usage, main.cpp:1933-1939), the paired ratio same-window (:400), medN correct for even n=32 (:424-429), the log-ratio math the standard computational formula with the kWindows-1 denominator (:437-446), the count windows dedicated and OUTSIDE any timing (:405-423), the declared-threshold comment precedes the measurement (:350-358), the citation fix verified against src/main.cpp:1920-1931; the statistical honesty judged GENUINE (the resolution statement is the right instrument; no printed claim overstates what 32 windows establish; the record retires all cost-class phrasing); the disk hashes independently recomputed (the exe CC187A69 exact match; src/ diff empty). ONE PRE-COMMIT FIX DIRECTED and applied: the stale intro comment at :348 ('5 windows per path') corrected to the 32-window paired protocol (the same stale-comment class this slice fixes elsewhere). NON-BLOCKING latent defects recorded in remaining_risks (the log(0) path; the medN buffer bound)."
+    ],
+    "results": [
+      "THE AUTHORIZED MEASUREMENT PROTOCOL LANDED (the owner's HARDENING PICK, 2026-12-25): 32 windows (16 pairs, >= the 30-window floor), ALTERNATING order (even rand-first, odd seeded-first - the mentors' warm-allocator bias removed by design), per-path median + range, the PAIRED per-window ratio with its median + range, the paired log-ratio mean/sd, and the DETECTABLE EFFECT SIZE printed as the resolution statement (about +/- 2 standard errors of the mean log-ratio). The DECLARED PRACTICAL THRESHOLD is stated in the block comment BEFORE measuring. All existing asserts survive (the 250 ms guard, the 18000 count pin - the counts now sampled from dedicated count-only windows outside the timed lambdas).",
+      "THE TWO RUNS (both recorded as data - neither a contract): RUN 1: ratio median 0.845x, resolution +/-0.0798 log (the mean-ratio interval ~[0.81, 0.95]) - a TIGHT run that RESOLVES the seeded path as ~5-19% cheaper, the interval excluding 1.0. RUN 2: ratio median 0.705x, resolution +/-0.3073 log (the interval [0.39, 0.72]) - a NOISY run (the host-load spikes: the rand range [171, 2621] ns) that resolves much less. THE DIRECTION IS CONSISTENT (negative meanLog = seeded cheaper in both); the magnitude is load-dominated; the resolution statement is exactly the instrument that exposes this.",
+      "THE HONEST CONCLUSION (replacing every earlier cost-class phrasing): on this host the seeded path measured CHEAPER than std::rand in both runs, but the run-to-run resolution varies by ~4x with host load - the protocol measures what it measures and prints its own resolution; NO 'same cost class', NO 'no regression' claim is made or supported.",
+      "ONE PRESENTATION BUG FIXED MID-SLICE (disclosed): run 1's resolution line printed 'x0.00' for the lower bound (a misfired ternary guard on meanLog); the fix removes the guard and prints the true interval - run 2 prints it correctly ([0.39x, 0.72x]). The run-1 numbers remain recorded as measured.",
+      "THE FOLDED-IN CITATION FIX (the A.4 mentor's pre-existing note): the seed_test config citations updated to main.cpp:1920-1931 (the block) and :1923-:1929 (the per-field lines), grep-verified against the current tree."
+    ],
+    "failures": [
+      "Run 1's resolution line printed 'x0.00' (a misfired ternary guard) - fixed in the print-fix rebuild; both runs' numbers recorded as measured."
+    ],
+    "git_checkpoint": "1b06597afcb7b006bfe501b2cc1e89f579fb5133",
+    "remaining_risks": [
+      "The protocol's resolution varies ~4x run-to-run with host load (sd 0.23 vs 0.87) - on this shared/noisy host a single session resolves little; multi-session pairing would tighten it (not funded, not queued - the owner decides if ever needed).",
+      "The datum remains host/load-dependent - the printed resolution statement is the honest claim; no cross-host generalization.",
+      "LATENT DEFECTS (the mentor's non-blocking findings, recorded not fixed - practically unreachable): (1) the pairRatio division guard writes 0.0 on a zero timing, and std::log(0.0) would poison the resolution into -inf/NaN - unreachable (an 18000-spawn window cannot measure 0 ns on QPC) but the guard's own existence shows zero timings were considered; (2) medN's copy buffer s[kWindows] is sized 32 while n is a parameter - a future call with n > 32 would overflow; all current call sites pass kWindows. Both land in the queued-hardening class if the datum is ever extended."
+    ],
+    "final_status": "VERIFIED"
+  }
+}

@@ -535,8 +535,9 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `c851be9880f0fe2b7228863b41da1b6ef79afbb7` (PE-CONT-001 /
-  PE-SAG-001-A.4: the mentors' hardening — local commit, NOT pushed)
+- **HEAD**: `1b06597afcb7b006bfe501b2cc1e89f579fb5133` (PE-CONT-001 /
+  PE-SAG-001: System A review + the backup policy — local commit, NOT
+  pushed)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -887,3 +888,65 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
     UNTRACKED DISPOSABLE/PROTECTED: Testing/ (ctest residue),
     build_verify/ (the candidate F64887A8 tree) — plus build/ (git-
     ignored) holding PureEngine_a4check.exe.
+- **THE BACKUP RECORDED (owner instruction, 2026-12-25, item 1 — verified
+  independently)**: local HEAD `1b06597afcb7b006bfe501b2cc1e89f579fb5133`
+  == remote main `1b06597afcb7b006bfe501b2cc1e89f579fb5133` (ls-remote);
+  branch main; left-right count `0 0`; the ancestor check exit 0; the
+  published range = 13238239..1b06597 (41 commits, fast-forward, no
+  force). **THE LATEST VERIFIED MILESTONE (System A) IS BACKED UP.**
+  **PROCESS RULE (recorded, binding)**: before any push, verify HEAD
+  immediately beforehand AND confirm no agent session is actively
+  committing; on request, freeze HEAD and report it.
+- **THE OWNER'S RULINGS RECORDED (2026-12-25, item 3)**: **C5 CLOSED —
+  do not revive** (the burst is already deterministic; A5 stays NOT
+  APPLICABLE on that ground; the contract record updated). **RUNTIME
+  HARNESS NOT FUNDED** — build no main.cpp harness; the A4 command→
+  emitter reach stays STRUCTURALLY VERIFIED, runtime NOT PROVEN, until
+  the owner supplies one manual console observation (the exact steps +
+  the honest visual limit recorded in the contract record's C4
+  runtime_status: the ack line proves command EXECUTION; the seed's
+  emitter effect is not visually distinguishable — Pin 7 proves the
+  emitter's use of the seed). **HARDENING PICK APPROVED**: the paired
+  alternating-order measurement protocol, tests-only, >= 30 paired
+  windows, alternating order, an interval, a declared practical
+  threshold, the detectable effect size recorded — THIS authorizes that
+  one measurement slice (PE-SAG-001-A.5) and supersedes the earlier "no
+  new benchmarks" ruling for it ONLY; one heavy tool at a time; until it
+  exists, "same cost class" / "no regression" are NOT passes.
+- **UNBACKED-UP ASSETS (item 4, report-only — nothing acted on)**: 4a the
+  .git/info/exclude entries (15, enumerated in the ledger): the
+  .kilo/.kilocode worktree/manager/setup entries + agent_evidence/. 4b
+  the SHA-256s confirm the owner's list EXACTLY: HarnessA 55F63F8A,
+  HarnessB A89E23D3, row7_after 63513F66, row7_before 63513F66
+  (identical content), scene_dump_row6_reset F77FAF04; Testing/ mirrors
+  HarnessA/B (the same hashes — copies) + the CTest runtime files
+  (C9C78478, 2A8E0790); build_verify/ = 1393 files, 91.1 MB, the
+  candidate exe F64887A8 intact (regenerable, low value). 4c **these
+  exist ONLY on this disk** — the owner's options, none chosen by the
+  agent: (i) the owner reviews the contents for sensitivity and commits
+  them himself with an explicit force-add; (ii) the owner copies them to
+  a second location of his choosing; (iii) the owner accepts the risk.
+  The agent stages, commits, moves and deletes none of them, and creates
+  no bundle. 4d the working-tree classification: the CURRENT_STATE
+  pointer rider (the next docs commit); gate.log + preflight_debug.log
+  (tracked churn: commit-or-leave, never discard); Testing/ (protected);
+  assets/hostile_default.txt (protected churn, never staged); nothing is
+  discarded to obtain a clean tree.
+- **A.5 EXECUTED (2026-12-26, PE-SAG-001-A.5, VERIFIED)** the owner-APPROVED
+  measurement slice: the paired alternating-order protocol (32 windows /
+  16 pairs; the per-path median + range; the paired-ratio median + range;
+  the log-ratio mean/sd; the DETECTABLE EFFECT SIZE printed as the
+  resolution; the declared threshold stated BEFORE measuring; all existing
+  asserts survive; the citation fix folded in). **TWO RUNS RECORDED AS
+  DATA**: run 1 ratio median 0.845x, resolution ±0.0798 log (the interval
+  ~[0.81, 0.95] — resolves the seeded path ~5–19% cheaper); run 2 ratio
+  median 0.705x, resolution ±0.3073 log (the interval [0.39, 0.72] — a
+  noisy run, host-load spikes to 2621 ns). The direction consistent
+  (seeded cheaper in both); the magnitude load-dominated; **no "same cost
+  class" / "no regression" claim is made or supported — the protocol
+  prints its own resolution**. One presentation bug fixed mid-slice
+  (the 'x0.00' ternary misfire; both runs recorded as measured). ctest
+  12/12 (39.84 s); exe CC187A69; src/ diff empty; MENTOR APPROVED
+  (ses_d502f2c1dffes4rdhA4jm1pSm0; one pre-commit comment fix directed
+  and applied; two latent defects recorded, practically unreachable).
+  The owner-review wait state stands.
