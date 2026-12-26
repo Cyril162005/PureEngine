@@ -535,9 +535,9 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `c2ecb8f11acd4fd21886ebecb32a8e7d08fe007e` (PE-CONT-001 /
-  PE-SAG-001: the rulings recorded + the pointer — local commit, NOT
-  pushed; origin/main = 1b06597 per the owner's backup, ahead 2)
+- **HEAD**: `a317993b5ae55ad8ff6ede73414c62f9e581b6f6` (PE-CONT-001 /
+  PE-SAG-001: the backup review prepared + the idle state — local commit,
+  NOT pushed; origin/main = 1b06597 per the owner's backup, ahead 3)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -971,3 +971,36 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   rulings on C3 approval, the C4 OWNER-APPROVED upgrade, R1–R5 adoption,
   and the seed_test home re-scope veto). Active work stops; PE-CONT-001
   and PE-SAG-001 stay open; nothing pushed.
+- **THE CONTINUATION ITEMS EXECUTED (owner instruction, 2026-12-26)**:
+  **ITEM 1 the backup recorded**: HEAD `a317993` == remote main
+  (ls-remote), 0/0 — the owner's push saved `1b06597..a317993` (the 3
+  commits: e6a9683, c2ecb8f, a317993; commits only). The excludes
+  enumerated (15 entries: the .kilo/.kilocode worktree/manager/setup
+  entries + agent_evidence/); the agent_evidence SHA-256s re-confirmed
+  EXACTLY (55F63F8A, A89E23D3, 63513F66 x2, F77FAF04) — these, the
+  Testing/ harnesses (HarnessA/B are COPIES of the agent_evidence files
+  + the CTest runtime output) and build_verify/ (regenerable, F64887A8,
+  low value) are NOT backed up; the owner's options (i)/(ii)/(iii)
+  stand, none chosen. The tree classification: the CURRENT_STATE rider
+  (the next docs commit); gate.log/preflight_debug.log (commit-or-leave,
+  never discard); Testing/ + hostile_default.txt (protected).
+  **ITEM 2 the named audit queue is ALREADY COMPLETE**: all seven
+  headers carry FILE_MAP verdicts — camera.h CLEAN (335-line read),
+  components.h one DEFECT (heal() bypassed the setHealth floor,
+  components.h:28, live-reachable via the console heal command) **fixed
+  and verified under PE-AUTO-003.15 (2dcfd10)**, engine_time.h CLEAN
+  (103 lines), font.h CLEAN (56 lines), particles.h CLEAN (159 lines +
+  the 003.18 note), scene.h CLEAN with the owner-held mesh-reset NOTE,
+  input.h CLEAN (430 lines). No re-audit needed; no invented findings.
+  **ITEM 4 A.5 VERIFIED from the committed record** (e6a9683): 32 paired
+  windows (>= 30), alternating order, the reported intervals, the
+  declared practical threshold — all four elements PRESENT; the datum
+  now prints its own resolution and no cost-class claim is made.
+  **ITEM 5 the decisions file written**: docs/owner_decisions_2026-12-26.md
+  (gate EXIT=0) — C3, the C4 upgrade, R1–R5, and the re-scope veto each
+  with the verbatim proposed text, the full fields, the evidence class,
+  what it unlocks/breaks, and the recommendation (ADOPT / ADOPT / ADOPT /
+  ACCEPT), plus the A4 manual-check steps. **ITEM 3 the games/ mapping
+  PROPOSAL ONLY** (in the decisions file; FILE_MAP NOT edited): the draft
+  directory-level entry recorded; mapping would permit agent writes under
+  games/; the Platformer CMake blocker stays OWNER-HELD; C5 stays CLOSED.
