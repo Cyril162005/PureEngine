@@ -535,9 +535,9 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `e6a96835e2bf11b88c1f991869de0dbc6f1725d8` (PE-CONT-001 /
-  PE-SAG-001-A.5: the paired measurement protocol — local commit, NOT
-  pushed; origin/main = 1b06597 per the owner's backup, ahead 1)
+- **HEAD**: `c2ecb8f11acd4fd21886ebecb32a8e7d08fe007e` (PE-CONT-001 /
+  PE-SAG-001: the rulings recorded + the pointer — local commit, NOT
+  pushed; origin/main = 1b06597 per the owner's backup, ahead 2)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -950,3 +950,24 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   (ses_d502f2c1dffes4rdhA4jm1pSm0; one pre-commit comment fix directed
   and applied; two latent defects recorded, practically unreachable).
   The owner-review wait state stands.
+- **BACKUP REVIEW PREPARED (2026-12-26, per the permanent backup policy —
+  prepare-only, NOT executed)**: the unbacked range = `1b06597..c2ecb8f`
+  (2 commits: `e6a9683` the A.5 measurement slice, `c2ecb8f` the rulings
+  record — both gate-verified, tests/docs-only). Remote main = `1b06597`
+  (ls-remote); the ancestor check exit 0 — a plain `git push origin main`
+  fast-forwards. THE PROTECTED-FILE GATE: **PASS** (zero range commits
+  touch any protected path). The scans: PASS (5 files changed, the
+  largest 69,831 bytes; no secrets; no binaries). The uncommitted work:
+  the standing churn only (hostile_default.txt protected, the governance
+  logs, Testing/, build_verify/). **THE PLAN (awaiting the owner's
+  explicit approval)**: `git push origin main` (no force), then
+  `git ls-remote origin refs/heads/main` must equal the intended HEAD
+  (re-verified immediately before any push; the expected hash at
+  preparation = `c2ecb8f11acd4fd21886ebecb32a8e7d08fe007e` — any later
+  docs commit shifts it, so re-check at push time).
+- **NO ELIGIBLE WORK — AWAITING OWNER (2026-12-26)**: one discovery cycle
+  run; the queue is empty of non-decision-dependent work (the hardening
+  items are exhausted; everything else is owner-held or awaits the
+  rulings on C3 approval, the C4 OWNER-APPROVED upgrade, R1–R5 adoption,
+  and the seed_test home re-scope veto). Active work stops; PE-CONT-001
+  and PE-SAG-001 stay open; nothing pushed.
