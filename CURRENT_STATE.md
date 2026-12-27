@@ -535,9 +535,9 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `4cabb5ba76376ccb3e31fc8ee7c34c4af2c5dfde` (PE-CONT-001: the
-  continuation items — the decisions file — local commit, NOT pushed;
-  origin/main = a317993 per the owner's backup, ahead 1)
+- **HEAD**: `ca11dea390eef0c4f55a9979a99de76dae37f212` (PE-CONT-001:
+  A.6 the datum's latent defects fixed — local commit, NOT pushed;
+  origin/main = a317993 per the owner's backup, ahead 2)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
