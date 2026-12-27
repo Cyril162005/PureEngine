@@ -535,9 +535,9 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `ca11dea390eef0c4f55a9979a99de76dae37f212` (PE-CONT-001:
-  A.6 the datum's latent defects fixed — local commit, NOT pushed;
-  origin/main = a317993 per the owner's backup, ahead 2)
+- **HEAD**: `b816610ec6efbe75f4968ee6e11e589322e00dfa` (PE-CONT-001:
+  A.6 completed + the idle re-declaration — local commit, NOT pushed;
+  origin/main = a317993 per the owner's backup, ahead 3)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -1023,3 +1023,16 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   findings directed and applied — the over-stated unstaged diff-check
   claim corrected, the intended_behaviour annotated for the vector
   pivot).
+- **THE IDLE STATE RE-DECLARED (2026-12-27, per the owner's item 6)**: the
+  item-6 discovery cycle ran AFTER the A.6 work — the checked areas
+  (Core/lifecycle, Resource, entity management, memory, hostile-input/error
+  paths, build reproducibility, test reliability, governance tooling)
+  found NO new file:line defect or measured gap beyond what the records
+  already carry; the mentor's remaining observations (the minN/maxN
+  v[0]-on-empty latent, the <vector>/<cmath> transitive includes) were
+  explicitly out of the A.6 scope and unreachable — doing them would be
+  inventing work (the IDLE rule). NO ELIGIBLE WORK - AWAITING OWNER. The
+  unbacked range is a317993..b816610 (3 commits: 4cabb5b the items-1-5
+  record, ca11dea A.6, b816610 the field fix — all gate-verified,
+  tests/docs-only; the backup review prepared per the permanent policy,
+  publication awaits the owner). PE-CONT-001 and PE-SAG-001 stay open.
