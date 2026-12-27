@@ -314,3 +314,51 @@ recorded; re-read at every checkpoint.
   slice). The slice commits when ctest lands green.
 - **Next**: the ctest result -> the commit -> the yield (or the third
   slice if eligible work remains).
+
+## Checkpoint 11 — 2026-12-27 (the slice COMMITTED: 98a0d83; hunt exhaustion assessment)
+
+- **Token state**: HELD by PE-DAM-001 (the slice is committed; the token
+  releases after the hunt-exhaustion assessment below).
+- **The commit**: `98a0d83` — 3 files changed, 217 insertions, 4
+  deletions: tests/hostile_data_test.cpp (checkReleasedSlotFallback + the
+  registration), docs/dam_001_ledger.md, CURRENT_STATE.md (the HEAD pointer
+  reconciliation b816610 -> 6a62c1e). src/renderer.h is NOT in the commit
+  (verified: `git show --stat 98a0d83` lists no renderer.h; `git diff
+  HEAD -- src/renderer.h` EMPTY).
+- **The mutation cycle COMPLETE** (full discipline): clean PASS -> mutate
+  renderer.h:565 -> build -> named assert FAILS (EXIT 1) -> restore -> SHA
+  MATCH (A4240224...77E66) -> rebuild (recompile proof) -> clean PASS
+  (EXIT 0) -> ctest 12/12 (45.48s).
+- **THE CROSS-SUBSYSTEM HUNT — EXHAUSTION ASSESSMENT**: the mission lists
+  five interaction surfaces. Status after this slice:
+  1. `init/shutdown order` — COVERED by checkPartialInitTeardown +
+     checkTeardownResetsOwnedNames (existing).
+  2. `resource ownership across scene transitions` — COVERED by the
+     Step-362 mesh-attach pins (shrink/conflict/refusal, existing).
+  3. `entity destruction while a resource is referenced` — NOW COVERED:
+     the textureId/released-slot case by checkReleasedSlotFallback (this
+     slice); the killEntity skip case by checkDraw2DContract PIN 3 (the
+     dead entity with a valid textureId is skipped — existing).
+  4. `error propagation across boundaries` — COVERED by
+     LevelPipelineConsumer (loadPrefab hostile cases) + the adversarial
+     persistence tests (loadSceneFromFile failures) (existing).
+  5. `renderer/resource consistency after a failed load` — COVERED by
+     the mesh-attach refusal snapshots (P-REJECT/P-CONFLICT) + this
+     slice's released-slot fallback (existing + this slice).
+  The owner's three named surfaces (renderer/resource consistency after a
+  failed load; entity destruction while a resource is referenced; error
+  propagation from loadPrefab/loadSceneFromFile) are ALL addressed.
+- **The third-slice decision**: the remaining candidate (the
+  loadSceneFromFile -> attach-failure COMBINATION) is a marginal extension
+  of two independently-covered steps (the scene load and the attach
+  refusal), not a genuine new gap — testing it would manufacture work
+  against the mission's discipline. The switchTo/meshFiles gap remains in
+  main.cpp (no unit harness) and is owner-held. NO eligible independent
+  work remains that is not already covered or owner-blocked.
+- **Shared cap**: 2/3 slices used (the pixel slice 04fdc0e + this
+  released-slot slice 98a0d83). The third is deliberately NOT used (no
+  eligible non-manufactured work).
+- **The yield**: the token releases to goal-idle. The workstream is OPEN
+  but idle: two mutation-proven slices landed, the cross-subsystem hunt is
+  exhausted, and the remaining items are owner-held (V2-P4, C3, C4, R1-R5,
+  the switchTo/meshFiles defect-vs-design decision, push).
