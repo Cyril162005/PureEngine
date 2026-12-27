@@ -211,3 +211,34 @@ recorded; re-read at every checkpoint.
   docs/dam_001_ledger.md (this entry).
 - **Shared cap**: 0/3 (the slice commits after the final PASS).
 - **Next**: the rebuild ? run (must PASS) ? ctest ? the commit.
+
+## Checkpoint 8 — 2026-12-27 (the slice COMMITTED: 04fdc0e)
+
+- **Token state**: HELD by PE-DAM-001 (the slice is committed; the token
+  remains held until the workstream concludes or yields).
+- **The commit**: `04fdc0e2c99a46eefe8c6b547b209ab58ea701e3` (2026-12-27
+  05:55:46 +0000) — 4 files changed, 454 insertions, 1 deletion:
+  - tests/hostile_data_test.cpp (checkPixelExactness + the registration)
+  - CHANGE_RECORDS/PE-DAM-001.json (the workstream record)
+  - CHANGE_RECORDS/PE-DAM-001.1.json (the slice record)
+  - docs/dam_001_ledger.md (this ledger)
+  NOT committed: CURRENT_STATE.md (standing churn), assets/hostile_default.txt
+  (PROTECTED), governance logs (over growth cap), Testing/ (PROTECTED),
+  build_verify/ (untracked), governance/WORKTREE_OWNER.json (untracked by
+  design).
+- **The mutation cycle COMPLETE**:
+  1. Mutate renderer.h:541 (meshId skip removed) ? build ? test FAILED
+     (assert B caught it by name: "the Step-232 meshId skip must leave the
+     clear EXACTLY (0,0,0)") ? EXIT_CODE 1
+  2. Restore renderer.h (git diff EMPTY) ? rebuild ? test PASSED ?
+     EXIT_CODE 0
+  3. ctest 12/12 GREEN (71.9s) before the mutation cycle
+- **The slice is LOCAL ONLY** — no push (per the instruction and the
+  permanent backup policy: publication requires explicit owner approval).
+- **Shared cap**: 1/3 implemented slices today (2026-12-27).
+- **Next target per the instruction**: the cross-subsystem interaction
+  hunt (init/shutdown order, resource ownership across scene transitions,
+  entity destruction while a resource is referenced, error propagation
+  across boundaries, renderer/resource consistency after a failed load).
+  Each finding needs file:line evidence and a mutation-proven pin.
+  Invent none.
