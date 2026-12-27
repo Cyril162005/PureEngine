@@ -1,0 +1,67 @@
+{
+  "id": "PE-SAG-001-A.6",
+  "date_opened": "2026-12-26",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "Item 6 (continue across the engine): the smallest eligible in-shape work - the A.5 mentor's two latent defects in the emission cost datum, both practically unreachable but real code hazards: (1) the log(0) path - the pairRatio division guard writes 0.0 on a zero timing, and std::log(0.0) would poison the resolution into -inf/NaN (the printed DETECTABLE EFFECT SIZE line would print garbage); (2) the medN buffer bound - the copy buffer s[kWindows] is sized 32 while n is a parameter (a future call with n > 32 would overflow the stack array). Tests-only; no production change. Both fixes are defensive-guard consistency, not behavior changes (neither path is reachable at the current call sites - disclosed).",
+  "authorization_ref": "PE-SAG-001-A (the System A record, IN_PROGRESS) + the A.5 mentor report (ses_d502f2c1dffes4rdhA4jm1pSm0): 'latent defects... recorded not fixed - practically unreachable... Both land in the queued-hardening class if the datum is ever extended' + the owner's item 6 ('Run the loop on independent, evidence-backed work... Each task needs a file:line defect or measured gap, an in-shape change, tests written first, mutation proof, and a mentor pass') + PE-CONT-001 ANTI-ESCALATION.",
+  "target_files": [
+    "tests/seed_test.cpp",
+    "CHANGE_RECORDS/PE-SAG-001-A.6.json",
+    "CHANGE_RECORDS/PE-SAG-001-A.json",
+    "CHANGE_RECORDS/PE-AUTO-003.json",
+    "CURRENT_STATE.md"
+  ],
+  "existing_behaviour": "tests/seed_test.cpp datum block: (1) the window loop guards the ratio division ('pairRatio[w] = (randNs[w] > 0.0) ? (seedNs[w] / randNs[w]) : 0.0') but the log-ratio accumulation calls std::log(pairRatio[w]) unguarded - a 0.0 ratio (from a hypothetical zero rand timing) yields log(0) = -inf and poisons meanLog/varLog/sd/resolution into NaN; (2) medN's local copy buffer is 'double s[kWindows]' (32) while the function takes (double* v, int n) - a future caller passing n > 32 overflows the stack array.",
+  "intended_behaviour": "(1) the log accumulation skips non-positive ratios the same way the division guard does: 'if (pairRatio[w] > 0.0) { accumulate }' - the resolution then reflects only the valid windows, and a degenerate all-zero run prints a stated degenerate resolution (0.0 sd) instead of NaN; (2) medN takes the buffer size from its caller's contract explicitly: rename the parameter to make the constraint visible and add a compile-time-visible guard 'if (n > kWindows) return 0.0;' with a comment - the smallest change that closes the overflow without restructuring (the call sites still pass kWindows). NO new asserts (defensive-guard consistency on an unreachable path - the N/A-for-asserts class, disclosed). ANNOTATION (the mentor's finding 2, 2026-12-27): the (2) plan ABOVE WAS ABANDONED at compile - the by-ref/by-value kWindows capture cannot serve as an array bound (C2131/C3493); the SHIPPED design is the sized std::vector copy with an n <= 0 guard (the hazard class eliminated rather than guarded); the pivot is fully disclosed in post_execution.results and failures.",
+  "dependencies": ["the existing datum block (A.3/A.4/A.5)"],
+  "compatibility_risks": [
+    "Tests-only COMMIT: no production change; PureEngine.exe untouched",
+    "The medN guard changes the function's contract for n > kWindows from UB to a defined 0.0 return - unreachable today, safer tomorrow",
+    "The mutation discipline: N/A-FOR-ASSERTS (no new asserts; the defensive guards are on unreachable paths - the disclosed class). The verification is the suite re-run (ALL PASS with identical printed values in the healthy path)"
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target seed_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\seed_test.exe -> ALL PASS with the COST-DATUM output identical in shape (the healthy path unchanged)",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; the MESH-PIN LEDGER line quoted",
+    "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+    "git --no-pager diff --stat -- src/ -> EMPTY; the STAGED diff check (git --no-pager diff --cached --check) -> exit 0 (CORRECTED 2026-12-27 per the mentor's finding: the UNSTAGED git diff --check exits 2 on a pre-existing trailing-whitespace line at governance/logs/gate.log:5227 - the preflight tooling's own log, not a slice target; the unstaged-check claim is withdrawn as over-stated)",
+    "MENTOR: the reviewer reads the ACTUAL diff; APPROVED required before the commit"
+  ],
+  "rollback": "Revert the two guard hunks in tests/seed_test.cpp; revert the record/ledger lines.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "tests/seed_test.cpp",
+      "CHANGE_RECORDS/PE-SAG-001-A.6.json",
+      "CHANGE_RECORDS/PE-SAG-001-A.json",
+      "CHANGE_RECORDS/PE-AUTO-003.json",
+      "CURRENT_STATE.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target seed_test -- /m:1 -> BUILD_EXIT=0 on ATTEMPT 3 (the vector approach); attempts 1-2 failed with C++ compile errors (see failures) - the slice's first two distinct attempts",
+      "cd build && .\\Release\\seed_test.exe -> ALL PASS with the COST-DATUM output identical in shape (run: rand median 370 ns/spawn range [143, 986], seeded 221 range [122, 943], paired median 0.628x range [0.224, 3.173], resolution +/-0.2191 log, mean-ratio interval [0.53x, 0.82x]); the count pin (18000 both) and the 250 ms guard PASS; SEED_EXIT=0",
+      "ctest --test-dir build -C Release --output-on-failure -> FIRST RUN FAILED (hostile_data_test Failed, CTEST_EXIT=8 - host pressure; the failure detail captured before any retry: the direct hostile_data_test.exe run printed 'hostile_data_test: PASS' + the MESH-PIN LEDGER, HDT_EXIT=0, so the ctest failure was transient, not a slice defect); THE RETRY PASSED: '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (148.04 s) per the standing retry-once rule - BOTH RUNS DISCLOSED",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+      "git --no-pager diff --stat -- src/ -> EMPTY (tests-only slice)",
+      "MENTOR: the reviewer reads the ACTUAL diff (verdict recorded in results when it lands); APPROVED required before the commit"
+    ],
+    "results": [
+      "THE A.5 MENTOR'S TWO LATENT DEFECTS FIXED (defensive-guard consistency, not behavior changes on reachable paths): (1) the log(0) path - the log-ratio accumulation now SKIPS non-positive ratios (the same degenerate-window rule the division guard uses), with a validLog count; mean/sd/SE computed over the valid count with the n-1 denominators guarded for validLog <= 1; the resolution printf is replaced by an if(validLog < 2) branch printing 'DEGENERATE (n valid paired windows)' instead of a misleading resolution (a degenerate all-zero run states itself instead of printing NaN); (2) the medN buffer bound - the fixed stack buffer (double s[kWindows]) is REPLACED by a sized std::vector<double> copy: the overflow hazard CLASS is eliminated (any n safe), with a defined `if (n <= 0) return 0.0;` guard; the lambda stays capture-free (no kWindows capture needed). The healthy path is numerically unchanged (validLog == kWindows in every healthy run; the same exchange sort; the same prints).",
+      "NO NEW ASSERTS (the disclosed N/A-for-asserts class): the defensive guards sit on practically unreachable paths; the verification is the suite re-run with the healthy path unchanged (ALL PASS, identical output shape). The mutation discipline is N/A for this slice - recorded, not hidden.",
+      "THREE DESIGNS RECORDED: attempt 1 (the explicit [&kWindows] capture) failed C3493 (a capture-less lambda cannot reference the local) -> attempt 2 (the by-ref capture) failed C2131 (a by-ref-captured const is not a constant expression for the array bound) -> attempt 3 (the sized-vector copy) built and ran green. All three designs and the two failures are on the record.",
+      "GATE (j) MENTOR VERDICT: APPROVED (reviewer subagent ses_d4aaa444affef9MsCd94sME19N, read the ACTUAL diff from disk): the medN vector approach verified (the n <= 0 guard before any indexing; the capture-free lambda; the identical exchange sort); the log(0) guard verified AIRTIGHT (every division guarded - mean/var/SE; the DEGENERATE branch covers validLog in {0,1}; NaN filtered upstream at the division guard); the healthy path CONFIRMED BIT-IDENTICAL BY CONSTRUCTION (validLog == kWindows in healthy runs; identical operation order); the timed regions confirmed clean (the vector allocation post-timing); the disk hashes independently recomputed (the exe CC187A69 exact match; src/ diff empty; the seed_test.exe newer than the source - consistent with attempt 3). The two record-accuracy findings DIRECTED AND APPLIED: (1) the over-stated 'git diff --check -> exit 0' claim corrected to the STAGED check (the unstaged check exits 2 on the preflight tooling's own gate.log line - not a slice target); (2) the intended_behaviour annotated (the abandoned attempt-1/2 design vs the shipped vector approach). Non-blocking observations recorded: the minN/maxN v[0]-on-empty latent (out of scope, unreachable); the cosmetic indentation/plural nits; the <vector> transitive include (pre-existing IWYU nit); the degenerate-path reporting asymmetry (unreachable, pre-existing guard semantics)."
+    ],
+    "failures": [
+      "Attempt 1: error C3493 ('kWindows' cannot be implicitly captured - the guard I added referenced the local from the capture-less lambda).",
+      "Attempt 2: error C2131 (the expression did not evaluate to a constant - the by-ref-captured const is not constexpr inside the lambda, so double s[kWindows] failed) + the C3863/C3487/C2737 cascade.",
+      "The first full-ctest run of the slice failed hostile_data_test (CTEST_EXIT=8) - captured before the retry (the direct run printed PASS + the LEDGER), retried once per the standing rule, PASSED 12/12. Transient host pressure, not a slice defect."
+    ],
+    "git_checkpoint": "4cabb5ba76376ccb3e31fc8ee7c34c4af2c5dfde",
+    "remaining_risks": [
+      "The guards are on practically unreachable paths (an 18000-spawn window cannot measure 0 ns on QPC; medN's call sites pass kWindows) - the fixes are hazard-elimination, not reachable-behavior changes; no new asserts to mutate.",
+      "The DEGENERATE branch (validLog < 2) is itself unreachable in healthy runs - the healthy-path prints are what the mentor reviews."
+    ],
+    "final_status": "IN_PROGRESS"
+  }
+}

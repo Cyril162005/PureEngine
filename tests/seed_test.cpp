@@ -424,8 +424,13 @@ int main(int argc, char** argv) {
             seedCount = pool.size();
         }
         auto medN = [](double* v, int n) {
-            double s[kWindows];
-            for (int i = 0; i < n; ++i) s[i] = v[i];
+            // PE-SAG-001-A.6: the fixed stack buffer (double s[kWindows])
+            // is REPLACED by a sized vector copy - the A.5 mentor's
+            // buffer-bound hazard class is eliminated entirely (any n is
+            // safe), and n <= 0 returns a defined 0.0 instead of indexing
+            // an empty range.
+            if (n <= 0) { return 0.0; }
+            std::vector<double> s(v, v + n);
             for (int i = 0; i < n - 1; ++i) for (int j = i + 1; j < n; ++j) if (s[j] < s[i]) { double t = s[i]; s[i] = s[j]; s[j] = t; }
             return (n % 2 == 1) ? s[n / 2] : 0.5 * (s[n / 2 - 1] + s[n / 2]);
         };
@@ -436,15 +441,21 @@ int main(int argc, char** argv) {
         const double ratioMed = medN(pairRatio, kWindows);
         // The paired log-ratio mean/sd -> the DETECTABLE EFFECT SIZE
         // (about +/- 2 standard errors of the mean at this sample size).
+        // PE-SAG-001-A.6: non-positive ratios are SKIPPED here (the same
+        // degenerate-window rule the division guard uses) - a hypothetical
+        // zero timing would otherwise feed log(0) = -inf into the stats
+        // and print NaN (the A.5 mentor's named latent path).
         double sumLog = 0.0, sumLog2 = 0.0;
+        int validLog = 0;
         for (int w = 0; w < kWindows; ++w) {
+            if (pairRatio[w] <= 0.0) { continue; }
             const double lg = std::log(pairRatio[w]);
-            sumLog += lg; sumLog2 += lg * lg;
+            sumLog += lg; sumLog2 += lg * lg; ++validLog;
         }
-        const double meanLog = sumLog / kWindows;
-        const double varLog = (sumLog2 - kWindows * meanLog * meanLog) / (kWindows - 1);
+        const double meanLog = (validLog > 0) ? sumLog / validLog : 0.0;
+        const double varLog = (validLog > 1) ? (sumLog2 - validLog * meanLog * meanLog) / (validLog - 1) : 0.0;
         const double sdLog = std::sqrt(varLog > 0.0 ? varLog : 0.0);
-        const double seMeanLog = sdLog / std::sqrt(static_cast<double>(kWindows));
+        const double seMeanLog = (validLog > 0) ? sdLog / std::sqrt(static_cast<double>(validLog)) : 0.0;
         const double resolution = 2.0 * seMeanLog;   // in log units
         std::printf("COST-DATUM: spawns/window %zu (std::rand) vs %zu (seeded)\n", randCount, seedCount);
         std::printf("COST-DATUM: emit (std::rand)  median %.0f ns/spawn  range [%.0f, %.0f]  (%d windows)\n",
@@ -457,10 +468,16 @@ int main(int argc, char** argv) {
                     seedCount ? maxN(seedNs, kWindows) / static_cast<double>(seedCount) : 0.0);
         std::printf("COST-DATUM: paired ratio  median %.3fx  range [%.3f, %.3f]  (alternating order)\n",
                     ratioMed, minN(pairRatio, kWindows), maxN(pairRatio, kWindows));
+        if (validLog < 2) {
+            // PE-SAG-001-A.6: the degenerate run states itself instead of
+            // printing a misleading resolution.
+            std::printf("COST-DATUM: DETECTABLE EFFECT SIZE: DEGENERATE (%d valid paired windows) - no resolution statement\n", validLog);
+        } else {
         std::printf("COST-DATUM: DETECTABLE EFFECT SIZE: paired log-ratio mean %.4f, sd %.4f, resolution about +/-%.4f in log units (the mean-ratio interval about x%.2f - x%.2f)\n",
                     meanLog, sdLog, resolution,
                     std::exp(meanLog - resolution),
                     std::exp(meanLog + resolution));
+        }
         std::printf("COST-DATUM: host- and load-dependent; a datum, not a contract; effects smaller than the resolution are NOT detectable by this protocol\n");
         // The disclosed GUARD (not a contract pin - the 003.20 hang-guard
         // class): a pathological regression (e.g. an accidental per-spawn

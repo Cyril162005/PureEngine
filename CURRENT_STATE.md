@@ -535,9 +535,9 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `a317993b5ae55ad8ff6ede73414c62f9e581b6f6` (PE-CONT-001 /
-  PE-SAG-001: the backup review prepared + the idle state — local commit,
-  NOT pushed; origin/main = 1b06597 per the owner's backup, ahead 3)
+- **HEAD**: `4cabb5ba76376ccb3e31fc8ee7c34c4af2c5dfde` (PE-CONT-001: the
+  continuation items — the decisions file — local commit, NOT pushed;
+  origin/main = a317993 per the owner's backup, ahead 1)
 - **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
@@ -1004,3 +1004,22 @@ Blueprint/pure_engine_v3_steps.json:4007-4011.
   PROPOSAL ONLY** (in the decisions file; FILE_MAP NOT edited): the draft
   directory-level entry recorded; mapping would permit agent writes under
   games/; the Platformer CMake blocker stays OWNER-HELD; C5 stays CLOSED.
+- **A.6 EXECUTED (2026-12-27, PE-SAG-001-A.6, VERIFIED)** the datum's two
+  latent defects fixed (tests-only; the A.5 mentor's named items): the
+  log(0) path (the accumulation skips non-positive ratios with a validLog
+  count; every division guarded; the DEGENERATE branch states itself
+  instead of printing NaN) and the medN buffer bound (the fixed stack
+  buffer REPLACED by a sized vector copy — the hazard class eliminated,
+  any n safe; the defined n <= 0 guard; the lambda capture-free). The
+  healthy path is bit-identical by construction (mentor-verified). THREE
+  DESIGNS on the record: attempts 1–2 failed compile (C3493 the
+  capture-less guard; C2131 the non-constexpr bound), attempt 3 (the
+  vector) built green. NO new asserts (N/A-for-asserts; the guards sit on
+  unreachable paths). ctest: the first run failed hostile_data_test
+  (CTEST_EXIT=8 — host pressure, captured before the retry, the direct
+  run printed PASS); the retry passed **12/12** (148.04 s) per the
+  retry-once rule; both runs disclosed. exe CC187A69; src/ diff empty;
+  MENTOR APPROVED (ses_d4aaa444affef9MsCd94sME19N; two record-accuracy
+  findings directed and applied — the over-stated unstaged diff-check
+  claim corrected, the intended_behaviour annotated for the vector
+  pivot).
