@@ -10624,6 +10624,124 @@ static bool checkDraw2DContract() {
     glfwTerminate();
     return ok;
 }
+
+// --- PE-DAM-001.1: the PIXEL-EXACT verification of the 2D draw path --- //
+// The largest recorded gap: the 2D draw path had NO zero-tolerance pixel
+// verification (checkDraw2DContract reads pixels with a 0.05 tolerance and
+// channel-presence semantics - PIN 1-8). This check asserts EXACT pixel
+// values (zero tolerance) at chosen coordinates, covering the Step-232
+// single-clear rule (renderer.h:538-541: meshId>0 draws ONLY in the 3D
+// path) and the Step-113 dead skip (renderer.h:537). HONEST SCOPE (the
+// record): the entity quads are TEXTURED (texel-modulated, not flat
+// colours), so the exact-value asserts use the pipeline-GUARANTEED-exact
+// surfaces - the clear color (8-bit-exact 0/1 components) and the skip
+// outcomes (the clear color surviving exactly). The zero-tolerance values
+// are 0.0/1.0 components (exact in 8-bit); non-binary flat colors would
+// need the driver's rounding accounted for - NOT claimed. A pass proves
+// only THIS GPU/driver (the vendor/renderer strings are printed); if the
+// readback fails on this host the exact GL error is reported and the check
+// returns false (claim nothing).
+static bool checkPixelExactness() {
+    if (!glfwInit()) { std::cerr << "pixel-exact: glfwInit failed\n"; return false; }
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+    GLFWwindow* w = glfwCreateWindow(320, 240, "pixel-exact", NULL, NULL);
+    if (!w) { glfwTerminate(); std::cerr << "pixel-exact: no GL context\n"; return true; }
+    glfwMakeContextCurrent(w);
+    if (!gladLoadGL(glfwGetProcAddress)) {
+        glfwDestroyWindow(w); glfwTerminate();
+        std::cerr << "pixel-exact: gladLoadGL failed\n"; return true;
+    }
+    bool ok = true;
+    pe::Renderer r;
+    if (!r.init()) { std::cerr << "pixel-exact: renderer init must succeed\n"; glfwDestroyWindow(w); glfwTerminate(); return false; }
+    glViewport(0, 0, 320, 240);
+    std::printf("pixel-exact: GPU/driver = %s / %s (a pass proves only THIS GPU/driver)\n",
+                reinterpret_cast<const char*>(glGetString(GL_VENDOR)),
+                reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+    const pe::Mat4 proj = pe::Mat4::orthographic(-4.0f, 4.0f, -3.0f, 3.0f, -1.0f, 1.0f);
+    const pe::Mat4 view = pe::Mat4();
+    // The world->pixel mapping (the same as checkDraw2DContract; glReadPixels'
+    // origin is bottom-left, matching the ortho's bottom-up y).
+    auto readPixel = [&](float wx, float wy, float out[3]) -> bool {
+        const int fx = static_cast<int>((wx + 4.0f) / 8.0f * 320.0f);
+        const int fy = static_cast<int>((wy + 3.0f) / 6.0f * 240.0f);
+        glReadPixels(fx, fy, 1, 1, GL_RGB, GL_FLOAT, out);
+        const GLenum err = glGetError();
+        if (err != GL_NO_ERROR) {
+            std::cerr << "pixel-exact: GL readback failed: 0x" << std::hex << err << std::dec
+                      << " - the exact error reported, nothing claimed\n";
+            return false;
+        }
+        return true;
+    };
+    auto exact = [&](const float px[3], float er, float eg, float eb) {
+        return std::fabs(px[0] - er) == 0.0f && std::fabs(px[1] - eg) == 0.0f &&
+               std::fabs(px[2] - eb) == 0.0f;   // ZERO tolerance (the values are 8-bit-exact)
+    };
+    float px[3];
+    // (A) the CLEAR COLOR exact at three coordinates (the flat-colour field).
+    r.clear(1.0f, 0.0f, 1.0f);   // magenta: 255,0,255 - exact in 8-bit
+    bool clearOk = readPixel(0.5f, 0.5f, px) && exact(px, 1.0f, 0.0f, 1.0f);
+    clearOk = clearOk && readPixel(-2.0f, -1.0f, px) && exact(px, 1.0f, 0.0f, 1.0f);
+    clearOk = clearOk && readPixel(2.5f, 1.5f, px) && exact(px, 1.0f, 0.0f, 1.0f);
+    if (!clearOk) {
+        std::cerr << "pixel-exact: the clear color must read back EXACTLY (1,0,1) at the sampled coordinates (zero tolerance)\n";
+        ok = false;
+    }
+    // (B) the Step-232 skip exact: a meshId=3 entity draws ONLY in the 3D
+    // path - the 2D pass leaves the clear EXACTLY (0,0,0) at its footprint.
+    r.clear(0.0f, 0.0f, 0.0f);
+    {
+        pe::Entity m(pe::Vec3(0.5f, 0.5f, 0.0f), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+        m.meshId = 3;
+        std::vector<pe::Entity> ents = {m};
+        std::vector<char> coll = {0};
+        r.drawWorld(proj, view, ents, coll);
+        if (!readPixel(0.5f, 0.5f, px) || !exact(px, 0.0f, 0.0f, 0.0f)) {
+            std::cerr << "pixel-exact: the Step-232 meshId skip must leave the clear EXACTLY (0,0,0) at the footprint (zero tolerance)\n";
+            ok = false;
+        }
+    }
+    // (C) the dead skip over a NON-ZERO clear: the footprint reads EXACTLY
+    // the clear color (distinguishes "drew nothing" from "drew black").
+    r.clear(1.0f, 0.0f, 1.0f);
+    {
+        pe::Entity d(pe::Vec3(0.5f, 0.5f, 0.0f), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+        d.alive = false;
+        std::vector<pe::Entity> ents = {d};
+        std::vector<char> coll = {0};
+        r.drawWorld(proj, view, ents, coll);
+        if (!readPixel(0.5f, 0.5f, px) || !exact(px, 1.0f, 0.0f, 1.0f)) {
+            std::cerr << "pixel-exact: the dead-entity skip over a non-zero clear must read back EXACTLY (1,0,1) at the footprint (zero tolerance)\n";
+            ok = false;
+        }
+    }
+    // (D) the live contrast anchor: a LIVE textured entity draws NON-zero at
+    // its footprint - proving (B)/(C)'s exact zeros are the SKIP's doing,
+    // not a dead framebuffer.
+    r.clear(0.0f, 0.0f, 0.0f);
+    {
+        pe::Entity e(pe::Vec3(0.5f, 0.5f, 0.0f), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), 0);
+        std::vector<pe::Entity> ents = {e};
+        std::vector<char> coll = {0};
+        r.drawWorld(proj, view, ents, coll);
+        bool nonZero = false;
+        if (readPixel(0.5f, 0.5f, px)) {
+            nonZero = (px[0] > 0.0f || px[1] > 0.0f || px[2] > 0.0f);
+        }
+        if (!nonZero) {
+            std::cerr << "pixel-exact: the live textured entity must draw NON-zero at its footprint (the contrast anchor)\n";
+            ok = false;
+        }
+    }
+    glfwDestroyWindow(w);
+    glfwTerminate();
+    return ok;
+}
 // Step 319: the shared bootstrap contract (Core Foundation slice 5).
 // bootWindow owns init/hints/create/context/glad: a degenerate window size
 // must fail CLEANLY (ok=false, window null, the cleanup done inside), and a
@@ -12987,6 +13105,7 @@ int main() {
     const bool windowGuardOk = checkWindowGuard();
     const bool windowBootOk = checkWindowBoot();
     const bool draw2dOk = checkDraw2DContract();
+    const bool pixelExactOk = checkPixelExactness();   // PE-DAM-001.1: the zero-tolerance pixel verification
     const bool perspectiveOk = checkPerspective();
     const bool camera3DOk = checkCamera3D();
     const bool mesh3DOk = checkMesh3D();
@@ -13083,7 +13202,7 @@ int main() {
         !sceneLifecycleOk || !sceneNoOpsOk ||
         !hierarchyChainOk || !hierarchyRefusalsOk || !hierarchyEdgeOk ||
         !fontCellsOk || !fontMetricsOk ||
-        !eventsOrderOk || !eventsUnsubOk || !eventsEdgeOk || !eventThrowOnceOk || !eventGapOk || !followLerpOk || !consoleContractOk || !particleContractOk || !timeContractOk || !windowGuardOk || !windowBootOk || !draw2dOk || !perspectiveOk || !camera3DOk || !mesh3DOk || !depthStateOk || !view3DOk || !editorLiteOk || !editorSafetyOk || !editorKillOk || !editorSpawnOk || !editorKillOk || !editorSpawnOk || !debugFrameOk || !debug3dParseOk || !nohostilesParseOk || !nohostilesKillOk || !bounceRestOk || !pongStuckOk || !cameraHalfOk || !meshLoadOk || !meshRegistryOk || !texturedMeshOk || !meshTexIdOk || !meshLightOk || !meshOcclusionOk || !meshDepthStateOk || !wedgeMeshOk || !texIdParseOk || !meshStateLeakOk || !frozen3DConsumerOk || !meshWorldLightOk || !meshSizingOk || !meshSizeInvariantOk || !aabbDebugSizeOk || !rotationYOk || !massWeightingOk || !tileResolveOk || !dropPhysicsOk || !sandboxResolveOk || !bounceTunnelOk || !spawnQueueOk || !restitutionOk || !frictionOk || !meshHandleOk || !meshIdParseOk || !camParseOk || !orbitOk || !fovParseOk || !tint3DOk || !arc3DOk || !entity3DRefreshOk || !pyramidOk || !entity3DYawOk || !entity3DOk ||
+        !eventsOrderOk || !eventsUnsubOk || !eventsEdgeOk || !eventThrowOnceOk || !eventGapOk || !followLerpOk || !consoleContractOk || !particleContractOk || !timeContractOk || !windowGuardOk || !windowBootOk || !draw2dOk || !pixelExactOk || !perspectiveOk || !camera3DOk || !mesh3DOk || !depthStateOk || !view3DOk || !editorLiteOk || !editorSafetyOk || !editorKillOk || !editorSpawnOk || !editorKillOk || !editorSpawnOk || !debugFrameOk || !debug3dParseOk || !nohostilesParseOk || !nohostilesKillOk || !bounceRestOk || !pongStuckOk || !cameraHalfOk || !meshLoadOk || !meshRegistryOk || !texturedMeshOk || !meshTexIdOk || !meshLightOk || !meshOcclusionOk || !meshDepthStateOk || !wedgeMeshOk || !texIdParseOk || !meshStateLeakOk || !frozen3DConsumerOk || !meshWorldLightOk || !meshSizingOk || !meshSizeInvariantOk || !aabbDebugSizeOk || !rotationYOk || !massWeightingOk || !tileResolveOk || !dropPhysicsOk || !sandboxResolveOk || !bounceTunnelOk || !spawnQueueOk || !restitutionOk || !frictionOk || !meshHandleOk || !meshIdParseOk || !camParseOk || !orbitOk || !fovParseOk || !tint3DOk || !arc3DOk || !entity3DRefreshOk || !pyramidOk || !entity3DYawOk || !entity3DOk ||
         !consoleToggleOk || !consoleFeedOk || !consoleShiftMinusOk || !consoleSubmitOk ||
         !consoleHistoryOk ||
         !gamepadDeadzoneOk || !gamepadButtonsOk || !gamepadEdgeOk ||

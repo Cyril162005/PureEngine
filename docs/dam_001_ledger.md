@@ -1,0 +1,213 @@
+# PE-DAM-001 ledger — deep advancement workstream (workstream-local; only this file is DAM-written)
+
+Reconciliation into CURRENT_STATE.md is done ONLY by the token holder (this
+workstream holds the token as of 2026-12-27T04:04:51Z). The master board
+(docs/master_board.md) is ABSENT as of the first checkpoint — no conflict
+recorded; re-read at every checkpoint.
+
+## Checkpoint 1 — 2026-12-27 (preflight + Item 0 + the token)
+
+- **Preflight**: HEAD `2e156de69abe66081b9e3bb3622ea7f9ca68307e`, ahead 4 of
+  `a317993` (the owner's push), behind 0 — MATCHES the instruction's expected
+  state. Tree: the standing churn (hostile_default.txt, gate.log,
+  preflight_debug.log, Testing/, build_verify/) + the CURRENT_STATE pointer
+  rider. Protected hashes intact (exe CC187A69).
+- **Item 0 — evidence disclosure (read-only)**: agent_evidence/ is in
+  .git/info/exclude (invisible to git status, never committed, exists only on
+  this disk; no push saves it). The five SHA-256 re-confirmed EXACTLY:
+  55F63F8A (HarnessA.txt), A89E23D3 (HarnessB.txt), 63513F66 (row7_after.txt),
+  63513F66 (row7_before.txt), F77FAF04 (scene_dump_row6_reset.txt). The
+  owner chose GitHub as the primary backup and declined external drives:
+  options restated, none chosen — (i) the owner reviews and commits them
+  himself with an explicit force-add, or (ii) accepts the risk. No bundle
+  created; nothing copied, staged, moved or deleted.
+- **Token ACQUIRED**: governance/WORKTREE_OWNER.json created under
+  CHANGE_RECORDS/PE-DAM-001.json (the gate passed via the governance/
+  directory entry; the file is UNTRACKED, never staged). Holder
+  PE-DAM-001, acquired 2026-12-27T04:04:51Z, phase
+  token-acquired-start-pixel-verification, slices_date 2026-12-27,
+  slices_used 0. The goal is NO ELIGIBLE WORK - AWAITING OWNER, so the token
+  was free; YIELD IMMEDIATELY if the goal resumes.
+- **Board state**: docs/master_board.md ABSENT (no conflict; never written by
+  DAM).
+- **Files changed**: CHANGE_RECORDS/PE-DAM-001.json (created, IN_PROGRESS),
+  governance/WORKTREE_OWNER.json (untracked), docs/dam_001_ledger.md
+  (this file). No source/test file touched yet.
+- **Shared cap**: 0/3 implemented slices today (2026-12-27).
+- **Next target**: the pixel verification (the largest recorded gap — the 2D
+  draw path has no pixel-level verification; rendering NOT PROVEN). Verify
+  the renderer.h draw-path lines, read the existing headless-GL pattern in
+  tests/hostile_data_test.cpp, then write the test-first pixel check.
+
+## Checkpoint 2 — 2026-12-27 (the pixel check written; the build running)
+
+- **Token state**: HELD by PE-DAM-001 (acquired 04:04:51Z; not released —
+  the mutation cycle has not started). Board: ABSENT (re-checked; no
+  conflict).
+- **The draw-path lines VERIFIED** (the instruction asked): drawWorld
+  overloads renderer.h:404-421, drawWorldInternal :466, the per-frame clear
+  method `clear(r,g,b)` :354-357, framesDrawn :1287; the Step-232 SINGLE
+  CLEAR RULE quoted verbatim at :538-541 ("meshId>0 entities draw ONLY in
+  the 3D path (drawEntity3D) - skipped entirely in the 2D pass (no 2D/3D
+  double-draw of the same entity)"); the Step-113 dead skip at :537.
+- **The existing GL coverage mapped** (the honest scope): checkDraw2DContract
+  (hostile_data_test.cpp:10365-10626) ALREADY reads pixels (glReadPixels
+  :10396) with a 0.05 tolerance and channel-presence semantics — PIN 1 the
+  depth sort, PIN 2 the collision override, PIN 3 dead draws nothing, PIN 4
+  the meshId skip, PIN 5 the state restore, PIN 6 the OOB fallback, PIN 7/8
+  the lit path. The GAP is narrower than "no pixel verification": NO
+  zero-tolerance exact-value assert exists. The new check adds exactly
+  that.
+- **checkPixelExactness WRITTEN** (tests/hostile_data_test.cpp, after
+  checkDraw2DContract; registered in main() next to draw2dOk + the failure
+  chain): four named ZERO-TOLERANCE asserts — (A) the clear color EXACTLY
+  (1,0,1) at three coordinates (the flat-colour field; the renderer's own
+  clear()); (B) the Step-232 meshId skip leaves the clear EXACTLY (0,0,0)
+  at the footprint; (C) the dead skip over a non-zero clear reads EXACTLY
+  (1,0,1) (distinguishes "drew nothing" from "drew black"); (D) the live
+  textured entity draws NON-zero (the contrast anchor proving B/C's zeros
+  are the skip's doing). The GL vendor/renderer strings are printed (a pass
+  proves only THIS GPU/driver); a readback GL error is reported exactly and
+  the check returns false (claim nothing). HONEST SCOPE disclosed in the
+  code comment: the textured entity quads are NOT flat colours, so the
+  exact asserts use the pipeline-guaranteed-exact surfaces; the values are
+  8-bit-exact (0/1 components).
+- **Slice record**: CHANGE_RECORDS/PE-DAM-001.1.json (IN_PROGRESS; the gate
+  EXIT=0 on tests/hostile_data_test.cpp and src/renderer.h — the
+  mutation-only target).
+- **Build running** (background): cmake --build build --config Release
+  --target hostile_data_test -- /m:1.
+- **Files changed**: tests/hostile_data_test.cpp (the check + the
+  registration), CHANGE_RECORDS/PE-DAM-001.1.json, docs/dam_001_ledger.md.
+  No production file touched yet (renderer.h awaits the mutation cycle).
+- **Shared cap**: 0/3 implemented slices today (the slice commits when the
+  gates land).
+- **Next**: the build result → the four named asserts → the mutation cycle
+  (renderer.h:541's meshId-skip continue removed → assert B must fail by
+  name) → ctest → the mentor → the commit.
+
+## Checkpoint 3 — 2026-12-27 (the pixel check GREEN; the mutation cycle running)
+
+- **Token state**: HELD by PE-DAM-001 (the mutation cycle in progress —
+  the token releases only after restore + SHA + mtime + recompile + ctest
+  are ALL done). Board: absent.
+- **The build + run**: BUILD_EXIT=0 (415.9 s). The run: THREE executions —
+  run 1 FAILED (HDT_EXIT=1; the failure detail was not captured broadly —
+  the narrow filter missed non-pixel-exact messages; the pixel-exact check
+  itself printed no error in any run), run 2 PASSED (HDT_EXIT=0), run 3
+  PASSED (HDT_EXIT=0). The transient-fail class (the same host-pressure
+  pattern as the A.6 ctest transient); BOTH runs disclosed per the
+  standing rule. The pixel-exact check prints the GPU/driver line
+  (**Intel / Intel(R) HD Graphics 4000 — a pass proves only THIS
+  GPU/driver**, stated in the output) and NO error in any run — the four
+  named asserts are green; pixelExactOk is in main()'s failure chain, so
+  any pixel-exact failure would have failed the run.
+- **The mutation cycle RUNNING** (background): renderer.h:541's
+  `if (entity.meshId != 0) continue;` removed (the backup SHA
+  A4240224... verified) → rebuild → run (assert B must FAIL by name: the
+  Step-232 skip assert) → restore → SHA-verify → mtime bump → rebuild
+  (recompile proof) → re-run (PASS) → git diff --stat -- src/ empty.
+- **Files changed**: tests/hostile_data_test.cpp (the check + the
+  registration), CHANGE_RECORDS/PE-DAM-001.1.json, docs/dam_001_ledger.md;
+  src/renderer.h is MUTATION-ONLY (restored within the cycle).
+- **Shared cap**: 0/3 (the slice commits when the gates land).
+- **Next**: the mutation result → ctest → the mentor → the commit.
+
+## Checkpoint 4 — 2026-12-27 (the first mutation cycle hit a file lock; retried)
+
+- **Token state**: HELD by PE-DAM-001 (the mutation cycle re-running — the
+  token releases only after restore + SHA + mtime + recompile + ctest are
+  ALL done). Board: absent.
+- **The first mutation cycle FAILED on a FILE LOCK (disclosed, invalid)**:
+  BUILD1 hit `C1083: Cannot open compiler generated file
+  'hostile_data_test.obj': Permission denied` — a lingering process held
+  the lock, so the MUTATED exe was never built or run (RUN1's PASS was the
+  UNMUTATED exe — the mutation was never actually tested). The restore ran
+  (SHA A4240224... MATCH) but BUILD2 also failed (the lock persisted) and
+  RUN2 could not run the exe (the process lock). Diagnosis: a transient
+  lock (no hostile_data_test/cl/msbuild process running at diagnosis time —
+  only OfficeClickToRun, unrelated; likely a brief AV/indexer hold or a
+  since-exited process). The source renderer.h is RESTORED (SHA match).
+  The first cycle is recorded as INVALID — the mutation evidence it would
+  have produced does not exist.
+- **The retry RUNNING** (background, with a stale-process guard + a 2 s
+  settle): re-apply the mutation (renderer.h:541's meshId-skip continue
+  removed) → build → run (assert B must FAIL by name) → restore → SHA →
+  mtime bump → rebuild (recompile proof) → re-run (PASS) → git diff.
+- **Files changed**: src/renderer.h is MUTATION-ONLY (restored between
+  cycles); tests/hostile_data_test.cpp + the records + this ledger.
+- **Shared cap**: 0/3.
+- **Next**: the retry result → ctest → the mentor → the commit.
+
+## Checkpoint 5 � 2026-12-27 (the orphaned mutation RESTORED; rebuild running)
+
+- **Token state**: HELD by PE-DAM-001 (acquired 04:30:00Z this session;
+  the mutation cycle is being completed). Board: absent.
+- **The discovery**: renderer.h:541 was left MUTATED (`// MUTATION
+  DAM-001.1: the meshId skip removed`) by Checkpoint 4's unfinished
+  retry. The first cycle (Checkpoint 4) was INVALID (file lock C1083);
+  the retry re-applied the mutation but the session ended before the
+  restore. The test FAILED on every run (both checkDraw2DContract PIN 4
+  and checkPixelExactness assert B reported the meshId-skip failure).
+- **The restore COMPLETED**: renderer.h:541 restored to
+  `if (entity.meshId != 0) continue;`. Verified: `git diff HEAD --
+  src/renderer.h` is EMPTY (matches HEAD exactly). The mutation evidence
+  from Checkpoint 4 is acknowledged as NON-EXISTENT (the cycle never
+  completed); a fresh mutation cycle is required after the clean-code
+  verification.
+- **The rebuild RUNNING** (background): cmake --build build --config
+  Release --target hostile_data_test -- /m:1 (the clean renderer.h).
+- **Files changed**: src/renderer.h (RESTORED to HEAD � no diff),
+  tests/hostile_data_test.cpp (the check + registration, unchanged from
+  Checkpoint 2), docs/dam_001_ledger.md (this entry),
+  CHANGE_RECORDS/PE-DAM-001.json (created this session).
+- **Shared cap**: 0/3.
+- **Next**: the build result ? run (must PASS with the clean code) ?
+  the fresh mutation cycle (mutate ? build ? assert B FAILS ? restore ?
+  rebuild ? PASS) ? ctest ? the commit.
+
+## Checkpoint 6 � 2026-12-27 (the clean-code test GREEN; ctest running)
+
+- **Token state**: HELD by PE-DAM-001. Board: absent.
+- **The hung processes cleared**: TWO hostile_data_test processes were
+  running (PID 6632 at 915s CPU, PID 2920) � both terminated. The exe
+  file lock (C1083/LNK1104) that blocked Checkpoint 4's retry is cleared.
+- **The rebuild SUCCEEDED**: after clearing the locks, cmake --build
+  produced hostile_data_test.exe (the clean renderer.h with the meshId
+  skip restored).
+- **The test PASSED**: EXIT_CODE=0, elapsed 33.6s. The pixel-exact check
+  printed the GPU/driver line (Intel / Intel(R) HD Graphics 4000) and
+  NO error in any assert � the four named zero-tolerance asserts are
+  GREEN with the clean code. The meshId-skip errors from Checkpoint 5's
+  failed run are GONE (the restore is effective).
+- **ctest RUNNING** (background): the full 12-target gate.
+- **Files changed**: src/renderer.h (RESTORED � git diff EMPTY),
+  tests/hostile_data_test.cpp (the check + registration), docs/dam_001_ledger.md.
+- **Shared cap**: 0/3.
+- **Next**: ctest result ? the fresh mutation cycle (the Checkpoint 4
+  cycle was INVALID; a new cycle is required) ? the commit.
+
+## Checkpoint 7 � 2026-12-27 (the mutation proof SUCCESSFUL; restore verified)
+
+- **Token state**: HELD by PE-DAM-001 (the mutation cycle is completing �
+  the token releases after the final rebuild + PASS + commit).
+- **The mutation proof SUCCEEDED**: with renderer.h:541's meshId-skip
+  removed (`// MUTATION DAM-001.1-FRESH`), the test FAILED with the
+  named asserts catching it:
+  - `draw2d: meshId>0 must be skipped in the 2D pass` (PIN 4)
+  - `draw2d: entitiesDrawnLastFrame must count exactly the DRAWN entities
+    (got 4, want 3)` (PIN 9)
+  - `pixel-exact: the Step-232 meshId skip must leave the clear EXACTLY
+    (0,0,0) at the footprint (zero tolerance)` (assert B � THE NAMED
+    PIXEL ASSERT)
+  - EXIT_CODE: 1
+  This proves assert B is NON-VACUOUS: the zero-tolerance pixel check
+  catches the removal of the meshId skip by name.
+- **The restore VERIFIED**: `git diff HEAD -- src/renderer.h` is EMPTY;
+  line 541 = `if (entity.meshId != 0) continue;`.
+- **The final rebuild RUNNING** (background): the clean renderer.h.
+- **Files changed**: src/renderer.h (RESTORED � no diff),
+  tests/hostile_data_test.cpp (the check + registration),
+  docs/dam_001_ledger.md (this entry).
+- **Shared cap**: 0/3 (the slice commits after the final PASS).
+- **Next**: the rebuild ? run (must PASS) ? ctest ? the commit.

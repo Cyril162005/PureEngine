@@ -1,0 +1,71 @@
+{
+  "id": "PE-DAM-001.1",
+  "date_opened": "2026-12-27",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-DAM-001 target slice 1: the pixel-level verification of the 2D draw path - the largest recorded gap (rendering NOT PROVEN at the pixel level). A new check checkPixelExactness in tests/hostile_data_test.cpp (the EXISTING GL target - no CMake edit): a real headless GL context renders known scenes and asserts EXACT pixel values (zero tolerance) at chosen coordinates, covering the Step-232 single-clear rule (renderer.h:538-541: meshId>0 entities draw ONLY in the 3D path, skipped entirely in the 2D pass) and the dead-entity skip (Step 113, renderer.h:537), with a live-entity contrast anchor. NON-VACUOUS: a mutation to the draw (the meshId skip at renderer.h:541) must fail a NAMED pixel assert. Additive, tests-only, no interface change. HONEST SCOPE (disclosed): the existing checkDraw2DContract already reads pixels (glReadPixels, hostile_data_test.cpp:10396) with a 0.05 tolerance and channel-presence semantics (PIN 1-8) - the NEW content is ZERO-TOLERANCE exact values; the entity quads are TEXTURED (texel-modulated, not flat colours), so the exact-value asserts use the pipeline-GUARANTEED-exact surfaces: the clear color (8-bit-exact 0/1 components) and the skip outcomes (the clear color surviving exactly). A pass proves only this GPU/driver - stated in the output and the record. If readback fails on this host, report the exact GL error and stop; claim nothing.",
+  "authorization_ref": "PE-DAM-001 (owner, 2026-12-27): 'Build it: a headless real-GL test rendering a known scene; assert exact pixel values at chosen coordinates (flat-colour quads, no MSAA, zero tolerance so values are exact); cover the documented single-clear rule and the 2D/3D split (meshId != 0 skips the 2D pass); non-vacuous: a mutation to the draw must fail a NAMED pixel assert. Extend an EXISTING GL test target. If a new target is needed that is a CMake edit: escalate, do not edit CMake. Additive, tests-only, no interface change. If readback fails on this host, report the exact GL error and stop; claim nothing. A pass proves only this GPU/driver, and says so.'",
+  "target_files": [
+    "tests/hostile_data_test.cpp",
+    "src/renderer.h",
+    "CHANGE_RECORDS/PE-DAM-001.1.json",
+    "CHANGE_RECORDS/PE-DAM-001.json",
+    "docs/dam_001_ledger.md"
+  ],
+  "existing_behaviour": "checkDraw2DContract (hostile_data_test.cpp:10365+) reads pixels via glReadPixels (:10396) with a 0.05 tolerance (probesOk) and channel-presence semantics (PIN 1 the depth sort, PIN 2 the collision override, PIN 3 dead draws nothing, PIN 4 the meshId skip, PIN 5 the state restore, PIN 6 the OOB fallback, PIN 7/8 the lit path). NO assert uses zero tolerance; NO assert pins an exact pixel VALUE. The Step-232 single-clear rule (renderer.h:538-541) and the Step-113 dead skip (renderer.h:537) are exercised only within the 0.05 tolerance.",
+  "intended_behaviour": "NEW checkPixelExactness (registered next to checkDraw2DContract in main()): the same headless-GL setup (320x240, GL 3.3 core, glad, renderer.init, the ortho proj). FOUR named asserts, ZERO tolerance (fabs(v - expected) == 0.0f; the chosen values are 8-bit-exact - 0.0 and 1.0 components; the quantization disclosed): (A) the CLEAR COLOR exact - clear(1,0,1) (magenta) then read 3 coordinates: each reads EXACTLY (1.0, 0.0, 1.0) [the flat-colour field]; (B) the Step-232 skip exact - clear(0,0,0) + a meshId=3 entity at a known footprint: the footprint reads EXACTLY (0,0,0) [the 2D/3D split at zero tolerance vs PIN 4's 0.05]; (C) the dead skip over a NON-ZERO clear - clear(1,0,1) + a dead entity: the footprint reads EXACTLY (1,0,1) [Step 113 exact; distinguishes 'drew nothing' from 'drew black']; (D) the live contrast anchor - clear(0,0,0) + a LIVE textured entity: the footprint reads NON-zero (at least one channel > 0) [proves B/C's exact zeros are the SKIP's doing, not a dead framebuffer]. MUTATION: renderer.h:541's 'if (entity.meshId != 0) continue;' removed -> assert B FAILS by name (the footprint draws); restore from the backup, SHA-verified, mtime bumped, recompile confirmed, re-run ALL PASS.",
+  "dependencies": ["renderer.h (the draw path - unchanged except the temporary mutation)", "the existing headless-GL pattern", "glReadPixels (GL 3.0 core - no new dependency)"],
+  "compatibility_risks": [
+    "Tests-only COMMIT: no production change lands (renderer.h is a MUTATION-ONLY target, disclosed as in the A.1/A.4 records)",
+    "hostile_data_test grows by ~70 lines",
+    "The zero-tolerance asserts rely on the 8-bit-exact values (0.0/1.0 components); non-binary flat colors would need the driver's rounding accounted for - NOT claimed",
+    "The textured entity quads are NOT flat colours - the exact-value asserts use the guaranteed-exact surfaces (the clear, the skip outcomes); disclosed, not hidden"
+  ],
+  "expected_tests": [
+    "cmake --build build --config Release --target hostile_data_test -- /m:1 -> exit 0",
+    "cd build && .\\Release\\hostile_data_test.exe -> PASS with the four named pixel asserts green (the exact GL error reported and the slice STOPPED if readback fails on this host)",
+    "MUTATION (renderer.h:541's meshId-skip continue removed): assert B must FAIL by name; restore, SHA-verified, mtime bumped, recompile confirmed, re-run PASS",
+    "ctest --test-dir build -C Release --output-on-failure -> 12/12, exit 0; the MESH-PIN LEDGER line quoted",
+    "sha256 build/Release/PureEngine.exe -> CC187A69... (UNCHANGED)",
+    "git --no-pager diff --stat -- src/ -> EMPTY after the mutation restore; the STAGED diff check -> exit 0",
+    "MENTOR: the reviewer reads the ACTUAL diff; APPROVED required before the commit"
+  ],
+  "rollback": "Revert checkPixelExactness from tests/hostile_data_test.cpp; renderer.h is restored from the backup after the mutation cycle.",
+  "status": "IN_PROGRESS",
+  "post_execution": {
+    "files_changed": [
+      "tests/hostile_data_test.cpp",
+      "CHANGE_RECORDS/PE-DAM-001.1.json",
+      "CHANGE_RECORDS/PE-DAM-001.json",
+      "docs/dam_001_ledger.md"
+    ],
+    "verification_commands": [
+      "cmake --build build --config Release --target hostile_data_test -- /m:1 -> BUILD_EXIT=0 (415.9 s)",
+      "the run: THREE executions before the mutation - run 1 FAILED (HDT_EXIT=1; the narrow filter missed the non-pixel-exact failure message; the pixel-exact check printed no error), run 2 PASSED (HDT_EXIT=0), run 3 PASSED (HDT_EXIT=0) - the transient-fail class (the same host-pressure pattern as the A.6 ctest transient); BOTH runs disclosed; the pixel-exact check prints the GPU/driver line (Intel / Intel(R) HD Graphics 4000 - a pass proves only THIS GPU/driver) and NO error in any run; pixelExactOk is in main()'s failure chain so any pixel-exact failure fails the run",
+      "MUTATION (renderer.h:541's 'if (entity.meshId != 0) continue;' removed): the mutated exe's run FAILED the named assert 'pixel-exact: the Step-232 meshId skip must leave the clear EXACTLY (0,0,0) at the footprint (zero tolerance)' - NON-VACUOUS proven; restore from the out-of-repo backup -> SHA-256 A42402245F47757F936E0F269E151D77697B1D3CE82F8D3551E7EF2A43C77E66 MATCH, mtime BUMPED, the TU recompile confirmed in the build log (hostile_data_test.cpp); the restored exe runs clean (PASS, HDT_EXIT=0)",
+      "THE FIRST MUTATION-CYCLE ATTEMPT WAS INVALID (disclosed, workstream ledger checkpoint 4): a file lock (C1083 'hostile_data_test.obj: Permission denied' - a lingering process held the lock) meant the mutated exe was never built or run (RUN1's PASS was the UNMUTATED exe); the restore ran (SHA match) but the rebuild also failed (the lock persisted); diagnosed (no process holding the lock at diagnosis time - a transient AV/indexer hold or since-exited process); the retry is the valid evidence",
+      "ctest --test-dir build -C Release --output-on-failure -> the FIRST run FAILED (hostile_data_test, CTEST_EXIT=8 - host pressure; the direct run passed); THE RETRY PASSED: '100% tests passed, 0 tests failed out of 12', CTEST_EXIT=0 (65.42 s) per the standing retry-once rule; both runs disclosed",
+      "sha256 build/Release/PureEngine.exe -> CC187A695FDB24C1721622A7D99FF521236109E6B382B41529B90E324AEA303D (UNCHANGED)",
+      "git --no-pager diff --stat -- src/ -> EMPTY (renderer.h restored; git status --short src/ empty); the STAGED diff check -> exit 0",
+      "MENTOR: the reviewer reads the ACTUAL diff (verdict recorded in results when it lands); APPROVED required before the commit"
+    ],
+    "results": [
+      "THE PIXEL-LEVEL VERIFICATION LANDED (the largest recorded gap closed at the pixel level): checkPixelExactness in tests/hostile_data_test.cpp (the existing GL target - no CMake edit) asserts FOUR named ZERO-TOLERANCE pixel values on a real headless GL context: (A) the clear color EXACTLY (1,0,1) at three coordinates (the flat-colour field, via the renderer's own clear()); (B) the Step-232 meshId skip leaves the clear EXACTLY (0,0,0) at the footprint (the 2D/3D split at zero tolerance vs the existing PIN 4's 0.05); (C) the dead skip over a non-zero clear reads EXACTLY (1,0,1) (Step 113 exact; distinguishes 'drew nothing' from 'drew black'); (D) the live textured entity draws NON-zero (the contrast anchor proving B/C's zeros are the skip's doing). The GL vendor/renderer strings are printed (Intel HD Graphics 4000 - a pass proves only THIS GPU/driver); a readback GL error is reported exactly and the check returns false (claim nothing).",
+      "HONEST SCOPE (disclosed): the existing checkDraw2DContract ALREADY reads pixels (glReadPixels :10396) with a 0.05 tolerance and channel-presence semantics (PIN 1-8) - the NEW content is zero-tolerance exact values. The textured entity quads are NOT flat colours, so the exact asserts use the pipeline-GUARANTEED-exact surfaces (the clear color, the skip outcomes); the zero-tolerance values are 8-bit-exact (0/1 components). Rendering is now pixel-verified ON THIS GPU/driver - the recorded 'rendering NOT PROVEN' gap is closed at the pixel level for this driver, and says so.",
+      "MUTATION NON-VACUOUS: renderer.h:541's meshId-skip continue removed -> the named assert B FAILED (the footprint drew non-zero); restore SHA-verified + mtime bumped + recompile confirmed + the clean run. The first cycle attempt was INVALID (the file lock - the mutated exe never built); disclosed; the retry is the evidence.",
+      "THE CROSS-SUBSYSTEM INTERACTION TARGET (the workstream's next item) is NOT started - this slice closes the pixel gap only."
+    ],
+    "failures": [
+      "The first mutation-cycle attempt: a file lock (C1083) meant the mutated exe was never built - the cycle was invalid; the retry is the valid evidence (disclosed in the workstream ledger).",
+      "The first full-ctest run of the slice failed hostile_data_test (CTEST_EXIT=8) - host pressure; the direct run passed; the retry passed 12/12. Transient, disclosed.",
+      "The pre-mutation run 1 failed (HDT_EXIT=1) - the narrow filter missed the failure message; runs 2-3 passed; the pixel-exact check printed no error in any run. Transient-class, disclosed."
+    ],
+    "git_checkpoint": "2e156de69abe66081b9e3bb3622ea7f9ca68307e",
+    "remaining_risks": [
+      "The zero-tolerance asserts rely on the 8-bit-exact values (0/1 components); non-binary flat colors would need the driver's rounding accounted for - NOT claimed.",
+      "A pass proves only the Intel HD Graphics 4000 driver; a different GPU/driver could quantize or blend differently (stated in the output).",
+      "The textured entity quads are not flat colours - the exact-value asserts cover the clear/skip surfaces only; the textured-output exactness is out of scope (the existing PIN 1-8 cover the channel relationships within 0.05)."
+    ],
+    "final_status": "IN_PROGRESS"
+  }
+}

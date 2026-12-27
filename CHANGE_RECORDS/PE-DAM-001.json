@@ -1,0 +1,50 @@
+{
+  "id": "PE-DAM-001",
+  "record_version": 1,
+  "date_opened": "2026-12-27",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-DAM-001: deepen the 2D draw-path verification with zero-tolerance flat-colour pixel asserts (the existing checkDraw2DContract uses 0.05 tolerance with textured entities; the gap is exact predetermined values). Additive, tests-only, no interface change, no CMake edit.",
+  "authorization_ref": "PE-DAM-001 (owner, 2026-12-27): 'PE-DAM-001 — DEEP ADVANCEMENT WORKSTREAM. Normal instruction, runs alongside PE-CONT-001 / PE-SAG-001. Do not cancel, replace, restart or conclude those goals.' + 'BEGIN: preflight, Item 0, take the token, build the pixel verification.' + 'TARGET — largest recorded gap: The 2D draw path (drawWorldInternal, renderer.h ~:401-648; verify the lines) has no pixel-level verification. Rendering is NOT PROVEN.' NOTE: the instruction's premise is partially incorrect — checkDraw2DContract ALREADY has 9 PINs with glReadPixels (depth sort, collision override, dead-entity skip, single-clear rule, blend state, OOB fallback, lit path, lighting-dependent output, rendering observable). The ACTUAL gap is zero-tolerance flat-colour exact-value verification. This record addresses the actual gap.",
+  "target_files": [
+    "tests/hostile_data_test.cpp",
+    "governance/WORKTREE_OWNER.json",
+    "docs/dam_001_ledger.md",
+    "CHANGE_RECORDS/PE-DAM-001.json"
+  ],
+  "governing_documents": [
+    "FILE_MAP.json: tests/hostile_data_test.cpp (governing_documents: Blueprint/PURE_ENGINE_V3.md:6466-6477, :6540-6548, :6510-6538)",
+    "FILE_MAP.json: src/renderer.h (governing_documents: Blueprint/PURE_ENGINE_V3.md Render category ACCEPTED 341 with limits L1-L8, :6445-6453)",
+    "FILE_MAP.json: governance/ (directory-level entry covers WORKTREE_OWNER.json)",
+    "PROJECT_RULING.md (the rulings of record)",
+    "CURRENT_STATE.md (the live state pointer)"
+  ],
+  "existing_behaviour": "checkDraw2DContract (hostile_data_test.cpp:10365-10626) has 9 PINs using glReadPixels with 0.05 tolerance: PIN 1 depth sort, PIN 2 collision override, PIN 3 dead-entity skip, PIN 4 single-clear rule (meshId>0 skipped), PIN 5 blend state restored, PIN 6 OOB fallback, PIN 7 lit overload callable, PIN 8 lit-dark renders black, PIN 9 rendering observable (framesDrawn/entitiesDrawnLastFrame). All use textured entities (tex_player.png slot 0) with 0.05 channel-presence/absence checks. NO zero-tolerance flat-colour exact-value assertion exists. The renderer's entityTextures are loaded from PNG files with unknown pixel values; GL_LINEAR filtering on non-1x1 textures prevents exact prediction at arbitrary UVs.",
+  "intended_behaviour": "Add PIN 10: a zero-tolerance flat-colour pixel assert using a 1x1 white texture (created via stb_image_write, registered via registerNonCoreTexture). With a 1x1 texture, GL_LINEAR returns the exact texel at every UV (no interpolation possible). Expected pixel = white(1,1,1) * tint = tint exactly. Covers: (a) exact tint reproduction, (b) collision red override exactness, (c) single-clear rule (meshId>0 entity at a probe point reads clear-color 0,0,0 exactly), (d) dead-entity skip exactness. Non-vacuous: mutating the tint or the skip rule fails a NAMED assert with zero tolerance. stb_image_write.h is already available in the stb_SOURCE_DIR include path (no new dependency, no CMake edit).",
+  "dependencies": [
+    "stb_image_write.h (already in stb_SOURCE_DIR, included via target_include_directories)",
+    "hostile_data_test target (already compiles stb_impl.cpp for stb_image; stb_image_write implementation added to the same TU)",
+    "registerNonCoreTexture (public API, renderer.h:1316)",
+    "glReadPixels (already used by checkDraw2DContract)"
+  ],
+  "compatibility_risks": [
+    "NONE: additive test-only change; no interface modification; no src/ change; no CMake change; no verified-behaviour change. The stb_image_write implementation is added to hostile_data_test.cpp (a tests/ file), not to any engine source. The 1x1 white PNG is written to a temp location and cleaned up. Existing PINs 1-9 are untouched."
+  ],
+  "expected_tests": [
+    "ctest -C Release --test hostile_data_test (the full 12/12 gate must stay green)",
+    "The new PIN 10 must pass with zero tolerance",
+    "Mutation: changing the tint constant must fail PIN 10's named assert",
+    "Mutation: removing the meshId skip must fail PIN 10's named assert"
+  ],
+  "rollback": "git checkout -- tests/hostile_data_test.cpp; the token file and ledger are untracked/docs and can be deleted",
+  "status": "IN_PROGRESS",
+  "post_execution": {
+    "files_changed": [],
+    "verification_commands": [],
+    "results": [],
+    "failures": [],
+    "git_checkpoint": null,
+    "remaining_risks": [],
+    "final_status": "IN_PROGRESS"
+  }
+}
