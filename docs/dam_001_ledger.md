@@ -242,3 +242,75 @@ recorded; re-read at every checkpoint.
   across boundaries, renderer/resource consistency after a failed load).
   Each finding needs file:line evidence and a mutation-proven pin.
   Invent none.
+
+## Checkpoint 9 — 2026-12-27 (the cross-subsystem hunt: released-slot fallback slice)
+
+- **Token state**: RE-ACQUIRED by PE-DAM-001 (acquired 06:10:00Z; the
+  earlier yield was premature per the owner's correction — eligible
+  independent work remained). Board: absent.
+- **The yield correction**: the mission's cross-subsystem hunt was NOT
+  exhausted at the earlier yield. The owner identified multiple testable
+  surfaces needing no main.cpp harness and no CMake edit. This slice
+  targets the RELEASED-SLOT draw fallback.
+- **The gap identified (file:line evidence)**: the renderer's texture
+  fallback has TWO separate conditions (renderer.h:549-550): OOB
+  (`slot < 0 || slot >= entityTextures.size()`) and RELEASED
+  (`!oob && entityTextures[slot] == 0`, the slot kept but the GL name
+  zeroed by unloadNonCoreTextures at renderer.h:1319-1326). PIN 6 of
+  checkDraw2DContract tests OOB ONLY (textureId=999). The RELEASED path
+  is NOT draw-tested: the registry test (hostile_data_test.cpp:4937-4944)
+  verifies the unload COUNTS, not the draw fallback. A mutation removing
+  the `released` condition would pass PIN 6 (the OOB check is separate)
+  but bind the zeroed GL name (0) for released slots.
+- **The new check WRITTEN**: `checkReleasedSlotFallback()` — 7 steps:
+  (1) registerNonCoreTexture -> non-core slot; (2) contrast anchor: the
+  live texture draws NON-zero; (3) unloadNonCoreTextures zeroes the slot;
+  (4) draw the SAME entity (released textureId) -> releasedPx; (5) draw an
+  OOB entity (textureId=999) -> oobPx; (6) THE NAMED ASSERT: releasedPx
+  BIT-IDENTICAL to oobPx (both resolve to checkerTexture); (7) NON-VACUITY:
+  oobPx draws NON-zero (the checker has content). GPU/driver printed; GL
+  error reported exactly; claim nothing beyond THIS driver.
+- **The planned mutation**: renderer.h:565's `(!oob && !released)` ->
+  `(!oob)` (the released condition removed). The released slot would bind
+  GL name 0, diverging from the OOB checker fallback; assert (6) fails by
+  name. PIN 6 would NOT catch it (the OOB path is unchanged).
+- **CURRENT_STATE.md HEAD pointer refreshed** (2e156de -> 6a62c1e) so the
+  preflight write-intent passes (the gate fail-closed on the stale pointer
+  first, as designed).
+- **Build RUNNING** (background): cmake --build build --config Release
+  --target hostile_data_test -- /m:1.
+- **Shared cap**: 1/3 used (the pixel slice); this is slice 2.
+- **Next**: the build -> run (must PASS) -> the mutation cycle -> ctest ->
+  the commit.
+
+## Checkpoint 10 — 2026-12-27 (the mutation cycle COMPLETE; ctest running)
+
+- **Token state**: HELD by PE-DAM-001. Board: absent.
+- **The clean-code test PASSED** (before the mutation): EXIT_CODE 0; the
+  released-slot check printed its GPU/driver line (Intel HD Graphics 4000)
+  and NO error — the four named asserts green.
+- **The mutation APPLIED**: renderer.h:565 `(!oob && !released)` ->
+  `(!oob)` (the released condition removed; the OOB path untouched).
+  Pre-mutation SHA recorded: A4240224...77E66.
+- **The mutation test FAILED** (EXIT_CODE 1) with the NAMED assert catching
+  it: `released-slot: the released-slot fallback must be BIT-IDENTICAL to
+  the OOB checker fallback (both resolve to checkerTexture; a divergence
+  means the released slot bound the zeroed GL name)`. PIN 6 of
+  checkDraw2DContract would NOT have caught this (the OOB path is
+  unchanged) — this check closes that gap. NON-VACUOUS PROVEN.
+- **The restore VERIFIED**: renderer.h restored; SHA MATCH
+  (A4240224...77E66 == the pre-mutation SHA); `git diff HEAD --
+  src/renderer.h` EMPTY (renderer.h is NOT in the working diff).
+- **The rebuild SUCCEEDED** (recompile proof): mtime bumped, exe relinked
+  with the clean renderer.h.
+- **The clean-code test PASSED AGAIN** (EXIT_CODE 0): the released-slot
+  check green with the restored renderer.
+- **ctest RUNNING** (background): the full 12-target gate.
+- **Files changed**: tests/hostile_data_test.cpp (the check + registration),
+  docs/dam_001_ledger.md (this entry), CURRENT_STATE.md (the HEAD pointer
+  refresh 2e156de -> 6a62c1e, the token-holder reconciliation). src/
+  renderer.h is MUTATION-ONLY (restored, SHA-verified, NOT in the diff).
+- **Shared cap**: 2/3 slices used (the pixel slice + this released-slot
+  slice). The slice commits when ctest lands green.
+- **Next**: the ctest result -> the commit -> the yield (or the third
+  slice if eligible work remains).

@@ -10742,6 +10742,146 @@ static bool checkPixelExactness() {
     glfwTerminate();
     return ok;
 }
+// --- PE-DAM-001.2: the RELEASED-SLOT draw fallback (cross-subsystem:
+// resources unload + renderer draw fallback + entity textureId reference).
+// The renderer's texture fallback has TWO separate conditions
+// (renderer.h:549-550): OOB (slot < 0 || slot >= registry size) and
+// RELEASED (slot valid but the GL name was zeroed by unloadNonCoreTextures,
+// renderer.h:1319-1326 keeps the slot and zeroes the name). PIN 6 of
+// checkDraw2DContract tests the OOB path only. This check tests RELEASED:
+// after registerNonCoreTexture + unloadNonCoreTextures, an entity whose
+// textureId addresses the zeroed slot must fall back to the checker texture
+// producing pixels BIT-IDENTICAL to the OOB checker fallback (both resolve
+// to checkerTexture with the same UV/tint/MVP). MUTATION: removing the
+// `released` condition (renderer.h:550) would bind the zeroed GL name (0)
+// for the released slot, diverging from the OOB fallback - this check
+// catches it by name. NON-VACUITY: the OOB checker fallback must draw
+// NON-zero at the footprint (the checker texture has content), so the
+// bit-identity assert cannot pass on an all-black fallback. HONEST SCOPE:
+// a pass proves only THIS GPU/driver (the vendor/renderer strings are
+// printed); a readback GL error is reported exactly and the check returns
+// false (claim nothing). Additive, tests-only, no interface change.
+static bool checkReleasedSlotFallback() {
+    if (!glfwInit()) { std::cerr << "released-slot: glfwInit failed\n"; return false; }
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+    GLFWwindow* w = glfwCreateWindow(320, 240, "released-slot", NULL, NULL);
+    if (!w) { glfwTerminate(); std::cerr << "released-slot: no GL context\n"; return true; }
+    glfwMakeContextCurrent(w);
+    if (!gladLoadGL(glfwGetProcAddress)) {
+        glfwDestroyWindow(w); glfwTerminate();
+        std::cerr << "released-slot: gladLoadGL failed\n"; return true;
+    }
+    bool ok = true;
+    pe::Renderer r;
+    if (!r.init()) { std::cerr << "released-slot: renderer init must succeed\n"; glfwDestroyWindow(w); glfwTerminate(); return false; }
+    glViewport(0, 0, 320, 240);
+    std::printf("released-slot: GPU/driver = %s / %s (a pass proves only THIS GPU/driver)\n",
+                reinterpret_cast<const char*>(glGetString(GL_VENDOR)),
+                reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+    const pe::Mat4 proj = pe::Mat4::orthographic(-4.0f, 4.0f, -3.0f, 3.0f, -1.0f, 1.0f);
+    const pe::Mat4 view = pe::Mat4();
+    auto readPixel = [&](float wx, float wy, float out[3]) -> bool {
+        const int fx = static_cast<int>((wx + 4.0f) / 8.0f * 320.0f);
+        const int fy = static_cast<int>((wy + 3.0f) / 6.0f * 240.0f);
+        glReadPixels(fx, fy, 1, 1, GL_RGB, GL_FLOAT, out);
+        const GLenum err = glGetError();
+        if (err != GL_NO_ERROR) {
+            std::cerr << "released-slot: GL readback failed: 0x" << std::hex << err << std::dec
+                      << " - the exact error reported, nothing claimed\n";
+            return false;
+        }
+        return true;
+    };
+    // The probe points (the same interior points as checkDraw2DContract).
+    const float probeX[5] = { 0.50f, 0.40f, 0.60f, 0.45f, 0.55f };
+    const float probeY[5] = { 0.35f, 0.30f, 0.30f, 0.42f, 0.42f };
+    // (1) Register a non-core texture; confirm it landed at a non-core slot.
+    const int slot = r.registerNonCoreTexture("tex_player.png");
+    if (slot < 5) {
+        std::cerr << "released-slot: registerNonCoreTexture must return a non-core slot (>= 5), got " << slot << "\n";
+        glfwDestroyWindow(w); glfwTerminate(); return false;
+    }
+    // (2) Contrast anchor: the LIVE non-core texture draws NON-zero.
+    r.clear(0.0f, 0.0f, 0.0f);
+    {
+        pe::Entity e(pe::Vec3(0.5f, 0.5f, 0.0f), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), slot);
+        std::vector<pe::Entity> ents = {e};
+        std::vector<char> coll = {0};
+        r.drawWorld(proj, view, ents, coll);
+        float px[3];
+        bool drewSomething = false;
+        for (int i = 0; i < 5; ++i) {
+            if (readPixel(probeX[i], probeY[i], px) && (px[0] > 0.05f || px[1] > 0.05f || px[2] > 0.05f)) { drewSomething = true; break; }
+        }
+        if (!drewSomething) {
+            std::cerr << "released-slot: the live non-core texture must draw NON-zero at the footprint (the contrast anchor)\n";
+            ok = false;
+        }
+    }
+    // (3) Unload the non-core textures: the slot's GL name is zeroed but the
+    //     registry slot is kept (renderer.h:1319-1326).
+    const int releasedCount = r.unloadNonCoreTextures();
+    if (releasedCount < 1) {
+        std::cerr << "released-slot: the unload must release at least 1 non-core slot, got " << releasedCount << "\n";
+        ok = false;
+    }
+    // (4) Draw the SAME entity (textureId = the now-released slot): the
+    //     renderer must fall back to the checker texture.
+    r.clear(0.0f, 0.0f, 0.0f);
+    float releasedPx[5][3];
+    for (int i = 0; i < 5; ++i) { releasedPx[i][0] = releasedPx[i][1] = releasedPx[i][2] = -1.0f; }
+    {
+        pe::Entity e(pe::Vec3(0.5f, 0.5f, 0.0f), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), slot);
+        std::vector<pe::Entity> ents = {e};
+        std::vector<char> coll = {0};
+        r.drawWorld(proj, view, ents, coll);
+        for (int i = 0; i < 5; ++i) readPixel(probeX[i], probeY[i], releasedPx[i]);
+    }
+    // (5) Draw an OOB entity (textureId = 999): the definite checker fallback.
+    r.clear(0.0f, 0.0f, 0.0f);
+    float oobPx[5][3];
+    for (int i = 0; i < 5; ++i) { oobPx[i][0] = oobPx[i][1] = oobPx[i][2] = -1.0f; }
+    {
+        pe::Entity e(pe::Vec3(0.5f, 0.5f, 0.0f), 0.0f, pe::Vec3(1, 1, 1), pe::Vec3(0.5f, 0.5f, 0.0f), 999);
+        std::vector<pe::Entity> ents = {e};
+        std::vector<char> coll = {0};
+        r.drawWorld(proj, view, ents, coll);
+        for (int i = 0; i < 5; ++i) readPixel(probeX[i], probeY[i], oobPx[i]);
+    }
+    // (6) THE NAMED ASSERT: the released fallback must be BIT-IDENTICAL to
+    //     the OOB checker fallback. A mutation removing the `released`
+    //     condition would bind the zeroed GL name (0) for the released slot,
+    //     diverging from the OOB checker fallback here.
+    bool identical = true;
+    for (int i = 0; i < 5; ++i) {
+        if (releasedPx[i][0] != oobPx[i][0] || releasedPx[i][1] != oobPx[i][1] || releasedPx[i][2] != oobPx[i][2]) {
+            identical = false;
+            break;
+        }
+    }
+    if (!identical) {
+        std::cerr << "released-slot: the released-slot fallback must be BIT-IDENTICAL to the OOB checker fallback (both resolve to checkerTexture; a divergence means the released slot bound the zeroed GL name)\n";
+        ok = false;
+    }
+    // (7) NON-VACUITY anchor: the OOB checker fallback must draw NON-zero at
+    //     least one probe (the checker texture has content); otherwise the
+    //     bit-identity assert could pass vacuously on an all-black fallback.
+    bool oobNonZero = false;
+    for (int i = 0; i < 5; ++i) {
+        if (oobPx[i][0] > 0.05f || oobPx[i][1] > 0.05f || oobPx[i][2] > 0.05f) { oobNonZero = true; break; }
+    }
+    if (!oobNonZero) {
+        std::cerr << "released-slot: the OOB checker fallback must draw NON-zero at the footprint (the non-vacuity anchor)\n";
+        ok = false;
+    }
+    glfwDestroyWindow(w);
+    glfwTerminate();
+    return ok;
+}
 // Step 319: the shared bootstrap contract (Core Foundation slice 5).
 // bootWindow owns init/hints/create/context/glad: a degenerate window size
 // must fail CLEANLY (ok=false, window null, the cleanup done inside), and a
@@ -13106,6 +13246,7 @@ int main() {
     const bool windowBootOk = checkWindowBoot();
     const bool draw2dOk = checkDraw2DContract();
     const bool pixelExactOk = checkPixelExactness();   // PE-DAM-001.1: the zero-tolerance pixel verification
+    const bool releasedSlotOk = checkReleasedSlotFallback();   // PE-DAM-001.2: the released-slot draw fallback (cross-subsystem)
     const bool perspectiveOk = checkPerspective();
     const bool camera3DOk = checkCamera3D();
     const bool mesh3DOk = checkMesh3D();
@@ -13202,7 +13343,7 @@ int main() {
         !sceneLifecycleOk || !sceneNoOpsOk ||
         !hierarchyChainOk || !hierarchyRefusalsOk || !hierarchyEdgeOk ||
         !fontCellsOk || !fontMetricsOk ||
-        !eventsOrderOk || !eventsUnsubOk || !eventsEdgeOk || !eventThrowOnceOk || !eventGapOk || !followLerpOk || !consoleContractOk || !particleContractOk || !timeContractOk || !windowGuardOk || !windowBootOk || !draw2dOk || !pixelExactOk || !perspectiveOk || !camera3DOk || !mesh3DOk || !depthStateOk || !view3DOk || !editorLiteOk || !editorSafetyOk || !editorKillOk || !editorSpawnOk || !editorKillOk || !editorSpawnOk || !debugFrameOk || !debug3dParseOk || !nohostilesParseOk || !nohostilesKillOk || !bounceRestOk || !pongStuckOk || !cameraHalfOk || !meshLoadOk || !meshRegistryOk || !texturedMeshOk || !meshTexIdOk || !meshLightOk || !meshOcclusionOk || !meshDepthStateOk || !wedgeMeshOk || !texIdParseOk || !meshStateLeakOk || !frozen3DConsumerOk || !meshWorldLightOk || !meshSizingOk || !meshSizeInvariantOk || !aabbDebugSizeOk || !rotationYOk || !massWeightingOk || !tileResolveOk || !dropPhysicsOk || !sandboxResolveOk || !bounceTunnelOk || !spawnQueueOk || !restitutionOk || !frictionOk || !meshHandleOk || !meshIdParseOk || !camParseOk || !orbitOk || !fovParseOk || !tint3DOk || !arc3DOk || !entity3DRefreshOk || !pyramidOk || !entity3DYawOk || !entity3DOk ||
+        !eventsOrderOk || !eventsUnsubOk || !eventsEdgeOk || !eventThrowOnceOk || !eventGapOk || !followLerpOk || !consoleContractOk || !particleContractOk || !timeContractOk || !windowGuardOk || !windowBootOk || !draw2dOk || !pixelExactOk || !releasedSlotOk || !perspectiveOk || !camera3DOk || !mesh3DOk || !depthStateOk || !view3DOk || !editorLiteOk || !editorSafetyOk || !editorKillOk || !editorSpawnOk || !editorKillOk || !editorSpawnOk || !debugFrameOk || !debug3dParseOk || !nohostilesParseOk || !nohostilesKillOk || !bounceRestOk || !pongStuckOk || !cameraHalfOk || !meshLoadOk || !meshRegistryOk || !texturedMeshOk || !meshTexIdOk || !meshLightOk || !meshOcclusionOk || !meshDepthStateOk || !wedgeMeshOk || !texIdParseOk || !meshStateLeakOk || !frozen3DConsumerOk || !meshWorldLightOk || !meshSizingOk || !meshSizeInvariantOk || !aabbDebugSizeOk || !rotationYOk || !massWeightingOk || !tileResolveOk || !dropPhysicsOk || !sandboxResolveOk || !bounceTunnelOk || !spawnQueueOk || !restitutionOk || !frictionOk || !meshHandleOk || !meshIdParseOk || !camParseOk || !orbitOk || !fovParseOk || !tint3DOk || !arc3DOk || !entity3DRefreshOk || !pyramidOk || !entity3DYawOk || !entity3DOk ||
         !consoleToggleOk || !consoleFeedOk || !consoleShiftMinusOk || !consoleSubmitOk ||
         !consoleHistoryOk ||
         !gamepadDeadzoneOk || !gamepadButtonsOk || !gamepadEdgeOk ||
