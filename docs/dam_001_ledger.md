@@ -5,7 +5,53 @@ workstream holds the token as of 2026-12-27T04:04:51Z). The master board
 (docs/master_board.md) is ABSENT as of the first checkpoint â€” no conflict
 recorded; re-read at every checkpoint.
 
-## Checkpoint 1 â€” 2026-12-27 (preflight + Item 0 + the token)
+## RECONCILIATION â€” the two-instance race (recorded 2026-12-28, PE-TRANSITION-001)
+
+TWO concurrent PE-DAM-001 instances raced the old read/write token
+(governance/WORKTREE_OWNER.json, a TOCTOU design flaw â€” not agent error):
+- **Instance A** (this ledger's Checkpoints 1-4): token acquired
+  2026-12-27T04:04:51Z. Wrote checkPixelExactness; ran its own mutation
+  cycle; left the slice UNCOMMITTED when it detected the contention and
+  went read-only.
+- **Instance B** (Checkpoints 5-11, marked below): token acquired
+  2026-12-27T04:30:00Z (overwriting Instance A's â€” the race). Committed
+  checkPixelExactness at **04fdc0e**, ran the released-slot slice
+  (**98a0d83**), and yielded to goal-idle at **f619548**.
+
+**The race corrupted this file**: Instance B's writes emitted Windows-1252
+em-dashes (raw 0x97) into a UTF-8 file â€” 29 stray bytes, the first at offset
+8871 ("Checkpoint 5"). Repaired 2026-12-28 (0x97 â†’ U+2014; before SHA
+13C3FFC0â€¦, after 143F007Fâ€¦; the file now decodes as clean UTF-8). NO
+evidence of the race was deleted; both instances' checkpoints are preserved
+below, Instance B's marked.
+
+**Authoritative version of checkPixelExactness**: Instance A left it
+uncommitted; Instance B COMMITTED it at **04fdc0e** (the pixel-exact
+verification, mutation-proven). The COMMITTED version (04fdc0e, in git
+history) is AUTHORITATIVE â€” Instance A's working-tree copy was superseded by
+that commit; the current working tree matches HEAD (clean).
+
+**PERMANENT GUARD (added 2026-12-28, beside mutation-or-vacuous)**: the
+SHA-256 of EMPTY INPUT is
+`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. Any hash
+check that returns this value verified NOTHING â€” treat it as INVALID, never
+as a match. (A mentor's background cross-check once printed it as a
+"CRLF-converted SHA256" because a PowerShell List[byte] had no WriteByte
+method and hashed empty input â€” the void output must never be quoted as
+evidence.)
+
+**LOCK FIX (2026-12-28, PE-TRANSITION-001)**: the old JSON token is retired
+(superseded; the file is kept untracked as race evidence). The write token
+is now `governance/WORKTREE_OWNER.lock` via
+`[System.IO.File]::Open(path, CreateNew, ReadWrite, None)` â€” atomic on NTFS
+(it throws if the file exists). RELEASE = delete the file you created;
+never overwrite/delete another holder's. Untracked (.git/info/exclude),
+never staged. Proven 2026-12-28T01:48:15Z: two back-to-back CreateNew
+attempts â€” the first OK, the second THREW (MethodInvocationException).
+Shared-cap counting (slices_date, slices_used) now lives in the lock holder's
+tracked ledger line.
+
+## Checkpoint 1 â€” 2026-12-27 (preflight + Item 0 + the token) [Instance A]
 
 - **Preflight**: HEAD `2e156de69abe66081b9e3bb3622ea7f9ca68307e`, ahead 4 of
   `a317993` (the owner's push), behind 0 â€” MATCHES the instruction's expected
@@ -139,7 +185,11 @@ recorded; re-read at every checkpoint.
 - **Shared cap**: 0/3.
 - **Next**: the retry result â†’ ctest â†’ the mentor â†’ the commit.
 
-## Checkpoint 5 — 2026-12-27 (the orphaned mutation RESTORED; rebuild running)
+> **INSTANCE B BEGINS HERE** â€” Checkpoints 5-11 below are from the second
+> concurrent PE-DAM-001 instance (token 04:30:00Z); Checkpoints 1-4 are
+> Instance A (token 04:04:51Z). See the reconciliation above.
+
+## Checkpoint 5 â€” 2026-12-27 (the orphaned mutation RESTORED; rebuild running) [Instance B]
 
 - **Token state**: HELD by PE-DAM-001 (acquired 04:30:00Z this session;
   the mutation cycle is being completed). Board: absent.
@@ -157,7 +207,7 @@ recorded; re-read at every checkpoint.
   verification.
 - **The rebuild RUNNING** (background): cmake --build build --config
   Release --target hostile_data_test -- /m:1 (the clean renderer.h).
-- **Files changed**: src/renderer.h (RESTORED to HEAD — no diff),
+- **Files changed**: src/renderer.h (RESTORED to HEAD â€” no diff),
   tests/hostile_data_test.cpp (the check + registration, unchanged from
   Checkpoint 2), docs/dam_001_ledger.md (this entry),
   CHANGE_RECORDS/PE-DAM-001.json (created this session).
@@ -166,30 +216,30 @@ recorded; re-read at every checkpoint.
   the fresh mutation cycle (mutate ? build ? assert B FAILS ? restore ?
   rebuild ? PASS) ? ctest ? the commit.
 
-## Checkpoint 6 — 2026-12-27 (the clean-code test GREEN; ctest running)
+## Checkpoint 6 â€” 2026-12-27 (the clean-code test GREEN; ctest running)
 
 - **Token state**: HELD by PE-DAM-001. Board: absent.
 - **The hung processes cleared**: TWO hostile_data_test processes were
-  running (PID 6632 at 915s CPU, PID 2920) — both terminated. The exe
+  running (PID 6632 at 915s CPU, PID 2920) â€” both terminated. The exe
   file lock (C1083/LNK1104) that blocked Checkpoint 4's retry is cleared.
 - **The rebuild SUCCEEDED**: after clearing the locks, cmake --build
   produced hostile_data_test.exe (the clean renderer.h with the meshId
   skip restored).
 - **The test PASSED**: EXIT_CODE=0, elapsed 33.6s. The pixel-exact check
   printed the GPU/driver line (Intel / Intel(R) HD Graphics 4000) and
-  NO error in any assert — the four named zero-tolerance asserts are
+  NO error in any assert â€” the four named zero-tolerance asserts are
   GREEN with the clean code. The meshId-skip errors from Checkpoint 5's
   failed run are GONE (the restore is effective).
 - **ctest RUNNING** (background): the full 12-target gate.
-- **Files changed**: src/renderer.h (RESTORED — git diff EMPTY),
+- **Files changed**: src/renderer.h (RESTORED â€” git diff EMPTY),
   tests/hostile_data_test.cpp (the check + registration), docs/dam_001_ledger.md.
 - **Shared cap**: 0/3.
 - **Next**: ctest result ? the fresh mutation cycle (the Checkpoint 4
   cycle was INVALID; a new cycle is required) ? the commit.
 
-## Checkpoint 7 — 2026-12-27 (the mutation proof SUCCESSFUL; restore verified)
+## Checkpoint 7 â€” 2026-12-27 (the mutation proof SUCCESSFUL; restore verified)
 
-- **Token state**: HELD by PE-DAM-001 (the mutation cycle is completing —
+- **Token state**: HELD by PE-DAM-001 (the mutation cycle is completing â€”
   the token releases after the final rebuild + PASS + commit).
 - **The mutation proof SUCCEEDED**: with renderer.h:541's meshId-skip
   removed (`// MUTATION DAM-001.1-FRESH`), the test FAILED with the
@@ -198,7 +248,7 @@ recorded; re-read at every checkpoint.
   - `draw2d: entitiesDrawnLastFrame must count exactly the DRAWN entities
     (got 4, want 3)` (PIN 9)
   - `pixel-exact: the Step-232 meshId skip must leave the clear EXACTLY
-    (0,0,0) at the footprint (zero tolerance)` (assert B — THE NAMED
+    (0,0,0) at the footprint (zero tolerance)` (assert B â€” THE NAMED
     PIXEL ASSERT)
   - EXIT_CODE: 1
   This proves assert B is NON-VACUOUS: the zero-tolerance pixel check
@@ -206,18 +256,18 @@ recorded; re-read at every checkpoint.
 - **The restore VERIFIED**: `git diff HEAD -- src/renderer.h` is EMPTY;
   line 541 = `if (entity.meshId != 0) continue;`.
 - **The final rebuild RUNNING** (background): the clean renderer.h.
-- **Files changed**: src/renderer.h (RESTORED — no diff),
+- **Files changed**: src/renderer.h (RESTORED â€” no diff),
   tests/hostile_data_test.cpp (the check + registration),
   docs/dam_001_ledger.md (this entry).
 - **Shared cap**: 0/3 (the slice commits after the final PASS).
 - **Next**: the rebuild ? run (must PASS) ? ctest ? the commit.
 
-## Checkpoint 8 — 2026-12-27 (the slice COMMITTED: 04fdc0e)
+## Checkpoint 8 â€” 2026-12-27 (the slice COMMITTED: 04fdc0e)
 
 - **Token state**: HELD by PE-DAM-001 (the slice is committed; the token
   remains held until the workstream concludes or yields).
 - **The commit**: `04fdc0e2c99a46eefe8c6b547b209ab58ea701e3` (2026-12-27
-  05:55:46 +0000) — 4 files changed, 454 insertions, 1 deletion:
+  05:55:46 +0000) â€” 4 files changed, 454 insertions, 1 deletion:
   - tests/hostile_data_test.cpp (checkPixelExactness + the registration)
   - CHANGE_RECORDS/PE-DAM-001.json (the workstream record)
   - CHANGE_RECORDS/PE-DAM-001.1.json (the slice record)
@@ -233,7 +283,7 @@ recorded; re-read at every checkpoint.
   2. Restore renderer.h (git diff EMPTY) ? rebuild ? test PASSED ?
      EXIT_CODE 0
   3. ctest 12/12 GREEN (71.9s) before the mutation cycle
-- **The slice is LOCAL ONLY** — no push (per the instruction and the
+- **The slice is LOCAL ONLY** â€” no push (per the instruction and the
   permanent backup policy: publication requires explicit owner approval).
 - **Shared cap**: 1/3 implemented slices today (2026-12-27).
 - **Next target per the instruction**: the cross-subsystem interaction
@@ -243,10 +293,10 @@ recorded; re-read at every checkpoint.
   Each finding needs file:line evidence and a mutation-proven pin.
   Invent none.
 
-## Checkpoint 9 — 2026-12-27 (the cross-subsystem hunt: released-slot fallback slice)
+## Checkpoint 9 â€” 2026-12-27 (the cross-subsystem hunt: released-slot fallback slice)
 
 - **Token state**: RE-ACQUIRED by PE-DAM-001 (acquired 06:10:00Z; the
-  earlier yield was premature per the owner's correction — eligible
+  earlier yield was premature per the owner's correction â€” eligible
   independent work remained). Board: absent.
 - **The yield correction**: the mission's cross-subsystem hunt was NOT
   exhausted at the earlier yield. The owner identified multiple testable
@@ -262,7 +312,7 @@ recorded; re-read at every checkpoint.
   verifies the unload COUNTS, not the draw fallback. A mutation removing
   the `released` condition would pass PIN 6 (the OOB check is separate)
   but bind the zeroed GL name (0) for released slots.
-- **The new check WRITTEN**: `checkReleasedSlotFallback()` — 7 steps:
+- **The new check WRITTEN**: `checkReleasedSlotFallback()` â€” 7 steps:
   (1) registerNonCoreTexture -> non-core slot; (2) contrast anchor: the
   live texture draws NON-zero; (3) unloadNonCoreTextures zeroes the slot;
   (4) draw the SAME entity (released textureId) -> releasedPx; (5) draw an
@@ -283,12 +333,12 @@ recorded; re-read at every checkpoint.
 - **Next**: the build -> run (must PASS) -> the mutation cycle -> ctest ->
   the commit.
 
-## Checkpoint 10 — 2026-12-27 (the mutation cycle COMPLETE; ctest running)
+## Checkpoint 10 â€” 2026-12-27 (the mutation cycle COMPLETE; ctest running)
 
 - **Token state**: HELD by PE-DAM-001. Board: absent.
 - **The clean-code test PASSED** (before the mutation): EXIT_CODE 0; the
   released-slot check printed its GPU/driver line (Intel HD Graphics 4000)
-  and NO error — the four named asserts green.
+  and NO error â€” the four named asserts green.
 - **The mutation APPLIED**: renderer.h:565 `(!oob && !released)` ->
   `(!oob)` (the released condition removed; the OOB path untouched).
   Pre-mutation SHA recorded: A4240224...77E66.
@@ -297,7 +347,7 @@ recorded; re-read at every checkpoint.
   the OOB checker fallback (both resolve to checkerTexture; a divergence
   means the released slot bound the zeroed GL name)`. PIN 6 of
   checkDraw2DContract would NOT have caught this (the OOB path is
-  unchanged) — this check closes that gap. NON-VACUOUS PROVEN.
+  unchanged) â€” this check closes that gap. NON-VACUOUS PROVEN.
 - **The restore VERIFIED**: renderer.h restored; SHA MATCH
   (A4240224...77E66 == the pre-mutation SHA); `git diff HEAD --
   src/renderer.h` EMPTY (renderer.h is NOT in the working diff).
@@ -315,11 +365,11 @@ recorded; re-read at every checkpoint.
 - **Next**: the ctest result -> the commit -> the yield (or the third
   slice if eligible work remains).
 
-## Checkpoint 11 — 2026-12-27 (the slice COMMITTED: 98a0d83; hunt exhaustion assessment)
+## Checkpoint 11 â€” 2026-12-27 (the slice COMMITTED: 98a0d83; hunt exhaustion assessment)
 
 - **Token state**: HELD by PE-DAM-001 (the slice is committed; the token
   releases after the hunt-exhaustion assessment below).
-- **The commit**: `98a0d83` — 3 files changed, 217 insertions, 4
+- **The commit**: `98a0d83` â€” 3 files changed, 217 insertions, 4
   deletions: tests/hostile_data_test.cpp (checkReleasedSlotFallback + the
   registration), docs/dam_001_ledger.md, CURRENT_STATE.md (the HEAD pointer
   reconciliation b816610 -> 6a62c1e). src/renderer.h is NOT in the commit
@@ -329,20 +379,20 @@ recorded; re-read at every checkpoint.
   renderer.h:565 -> build -> named assert FAILS (EXIT 1) -> restore -> SHA
   MATCH (A4240224...77E66) -> rebuild (recompile proof) -> clean PASS
   (EXIT 0) -> ctest 12/12 (45.48s).
-- **THE CROSS-SUBSYSTEM HUNT — EXHAUSTION ASSESSMENT**: the mission lists
+- **THE CROSS-SUBSYSTEM HUNT â€” EXHAUSTION ASSESSMENT**: the mission lists
   five interaction surfaces. Status after this slice:
-  1. `init/shutdown order` — COVERED by checkPartialInitTeardown +
+  1. `init/shutdown order` â€” COVERED by checkPartialInitTeardown +
      checkTeardownResetsOwnedNames (existing).
-  2. `resource ownership across scene transitions` — COVERED by the
+  2. `resource ownership across scene transitions` â€” COVERED by the
      Step-362 mesh-attach pins (shrink/conflict/refusal, existing).
-  3. `entity destruction while a resource is referenced` — NOW COVERED:
+  3. `entity destruction while a resource is referenced` â€” NOW COVERED:
      the textureId/released-slot case by checkReleasedSlotFallback (this
      slice); the killEntity skip case by checkDraw2DContract PIN 3 (the
-     dead entity with a valid textureId is skipped — existing).
-  4. `error propagation across boundaries` — COVERED by
+     dead entity with a valid textureId is skipped â€” existing).
+  4. `error propagation across boundaries` â€” COVERED by
      LevelPipelineConsumer (loadPrefab hostile cases) + the adversarial
      persistence tests (loadSceneFromFile failures) (existing).
-  5. `renderer/resource consistency after a failed load` — COVERED by
+  5. `renderer/resource consistency after a failed load` â€” COVERED by
      the mesh-attach refusal snapshots (P-REJECT/P-CONFLICT) + this
      slice's released-slot fallback (existing + this slice).
   The owner's three named surfaces (renderer/resource consistency after a
@@ -351,7 +401,7 @@ recorded; re-read at every checkpoint.
 - **The third-slice decision**: the remaining candidate (the
   loadSceneFromFile -> attach-failure COMBINATION) is a marginal extension
   of two independently-covered steps (the scene load and the attach
-  refusal), not a genuine new gap — testing it would manufacture work
+  refusal), not a genuine new gap â€” testing it would manufacture work
   against the mission's discipline. The switchTo/meshFiles gap remains in
   main.cpp (no unit harness) and is owner-held. NO eligible independent
   work remains that is not already covered or owner-blocked.

@@ -535,10 +535,10 @@ failure-reason census above; and the two queued owner proposals.
 
 ## Git state (last updated 2026-12-17, PE-CONT-001 V2-definition commit)
 
-- **HEAD**: `6a62c1e94ef8390e0740bc47aedeaaee8243d2fb` (PE-DAM-001:
-  ledger Checkpoint 8 — local commits, NOT pushed;
-  origin/main = a317993 per the owner's backup, ahead 6)
-- **origin/main**: `13238239b9855f8f2d78b44dda302d0fc349ce25`
+- **HEAD**: `f61954816ee7462196a65cc1df6fddafd38f6d35` (PE-DAM-001:
+  ledger Checkpoint 11 — the cross-subsystem hunt EXHAUSTED, token yields
+  to goal-idle — local commits, NOT pushed; ahead 8 of a317993)
+- **origin/main**: `a317993b5ae55ad8ff6ede73414c62f9e581b6f6`
 - **Ahead/behind**: ahead 34 (TEST-362C `aa2c7c1`, TEST-362D `41e423b`,
   PE-GOV-001 `086f80e`, PE-AUTO-001 `5870342`, PE-AUTO-003.1 `2e480ef`,
   PE-AUTO-003.2 `870785a`, PE-AUTO-003.3 `d367984`, PE-AUTO-003.4 `cc0a697`,

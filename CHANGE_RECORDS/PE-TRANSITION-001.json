@@ -1,0 +1,57 @@
+{
+  "id": "PE-TRANSITION-001",
+  "date_opened": "2026-12-28",
+  "date_closed": null,
+  "agent": "PureEngine_main",
+  "objective": "PE-TRANSITION-001: verify the post-race tree, reconcile the two-instance ledger, replace the TOCTOU write token with an atomic CreateNew lock, and prepare (not execute) the publication of the unpushed range a317993..HEAD. PE-CONT-001 / PE-SAG-001 / PE-DAM-001 stay OPEN. No push without explicit owner approval. No new hunt.",
+  "authorization_ref": "PE-TRANSITION-001 (owner, 2026-12-28): 'verify, reconcile, make the lock atomic, prepare publication. Then stop.' + the CHECK 1-3 / FIX / publication items quoted therein.",
+  "target_files": [
+    "CHANGE_RECORDS/PE-TRANSITION-001.json",
+    "governance/WORKTREE_OWNER.lock",
+    "governance/WORKTREE_OWNER.json",
+    "docs/dam_001_ledger.md",
+    "CURRENT_STATE.md"
+  ],
+  "checks_completed_readonly": {
+    "CHECK_1_record_integrity": "37/37 CHANGE_RECORDS/*.json parse OK (bytes-first json.loads); 0 fail; no 0x97 in any record (the corruption is confined to docs/dam_001_ledger.md, CHECK 3's domain)",
+    "CHECK_2a_ancestry": "04fdc0e and 98a0d83 both ancestors of HEAD f619548 (merge-base --is-ancestor exit 0 each)",
+    "CHECK_2b_tree": "renderer.h SHA-256 = A42402245F47757F936E0F269E151D77697B1D3CE82F8D3551E7EF2A43C77E66 (clean); git diff --stat -- src/ EMPTY",
+    "CHECK_2c_permanent_guard": "STANDING GUARD: the SHA-256 of EMPTY INPUT is e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855; any hash check returning it verified NOTHING - treat as INVALID, never a match (recorded beside mutation-or-vacuous)",
+    "ctest": "NO fresh ctest claimed; the recorded 12/12 cited: the DAM session's last (98a0d83-era, 2026-12-27, 45.48s) and this session's A.6 (2026-12-27, 65.42s, retry per the transient rule)",
+    "preflight": "HEAD f61954816ee7462196a65cc1df6fddafd38f6d35, ahead 8 of a317993, behind 0; the range FULLY EXPLAINED: 4cabb5b/ca11dea/b816610/2e156de (this session's PE-CONT-001/PE-SAG-001) + 04fdc0e/6a62c1e/98a0d83/f619548 (the other DAM session: the pixel-check commit, checkpoint 8, the released-slot slice, checkpoint 11 'hunt EXHAUSTED, token yields to goal-idle')"
+  },
+  "the_fix": "The old token (governance/WORKTREE_OWNER.json, read-then-write) is a TOCTOU race - two PE-DAM-001 sessions raced it. Replaced by governance/WORKTREE_OWNER.lock via [System.IO.File]::Open(path, CreateNew, ReadWrite, None) - atomic on NTFS (throws if the file exists). RELEASE = delete the file you created; never overwrite/delete another holder's. The lock is UNTRACKED (added to .git/info/exclude, recorded), never staged. This is the ONE sanctioned shell write (the gate cannot see CreateNew); registered under THIS record. WORKTREE_OWNER.json is retired as superseded; the shared-cap counting (slices_date, slices_used) moves to a tracked ledger line. Proven: two acquire attempts back to back, the second throws.",
+  "status": "VERIFIED",
+  "post_execution": {
+    "files_changed": [
+      "CHANGE_RECORDS/PE-TRANSITION-001.json",
+      "governance/WORKTREE_OWNER.lock (untracked; created then RELEASED at stop)",
+      "governance/WORKTREE_OWNER.json (retired as superseded; kept untracked as race evidence)",
+      "docs/dam_001_ledger.md (repaired + reconciled)",
+      "CURRENT_STATE.md (the stale pointer refreshed 6a62c1e -> f619548, ahead 8, origin/main corrected to a317993)",
+      ".git/info/exclude (governance/WORKTREE_OWNER.lock added; git-local, recorded)"
+    ],
+    "verification_commands": [
+      "CHECK 1: bytes-first json.loads over all 37 CHANGE_RECORDS/*.json -> 37 OK, 0 fail; no 0x97 in any record",
+      "CHECK 2a: git merge-base --is-ancestor 04fdc0e HEAD -> exit 0; 98a0d83 HEAD -> exit 0",
+      "CHECK 2b: renderer.h SHA-256 = A42402245F47757F936E0F269E151D77697B1D3CE82F8D3551E7EF2A43C77E66; git diff --stat -- src/ EMPTY",
+      "CHECK 2c: the permanent guard recorded (the empty-input SHA-256 e3b0c442... = INVALID, never a match)",
+      "CHECK 3: the ledger repaired (29 stray 0x97 CP1252 em-dashes -> U+2014; before SHA 13C3FFC0..., after 143F007F..., 0 remaining, decodes clean UTF-8) + reconciled (the race incident, the instance markings A=1-4 / B=5-11, the authoritative-version statement: checkPixelExactness committed at 04fdc0e is authoritative; the permanent guard + the lock fix recorded); the ledger now 415 lines, SHA C63059CF...",
+      "THE LOCK FIX PROVEN: [System.IO.File]::Open CreateNew attempt 1 OK (created), attempt 2 THREW (MethodInvocationException) - atomic on NTFS; holder PE-TRANSITION-001 acquired 2026-12-28T01:48:15Z; RELEASED at stop (the file I created deleted)",
+      "PUBLICATION PREP (no push): protected-file gate over a317993..HEAD -> NONE PASS; secrets scan -> NONE; binaries -> none; 9 files changed, largest 635991 bytes (tests/hostile_data_test.cpp), none > 50MB; remote origin = git@github-pureengine:Cyril162005/PureEngine.git; ls-remote origin refs/heads/main = a317993; merge-base --is-ancestor a317993 HEAD -> exit 0 (a plain push fast-forwards)",
+      "EVIDENCE DISCLOSURE (read-only): agent_evidence five SHA-256 re-confirmed EXACTLY (55F63F8A, A89E23D3, 63513F66 x2, F77FAF04); in .git/info/exclude, in no commit, exists only on this disk; no bundle created, nothing copied/staged/moved/deleted"
+    ],
+    "results": [
+      "CHECK 1-3 complete; the atomic lock created, proven, held for the transition writes, and released; the ledger repaired and reconciled; the publication prepared (not executed).",
+      "THE PUBLICATION PLAN (the owner approves in one word): range a317993..f619548 (8 commits: 4cabb5b, ca11dea, b816610, 2e156de [PE-CONT-001/PE-SAG-001] + 04fdc0e, 6a62c1e, 98a0d83, f619548 [PE-DAM-001]); ALL gate-verified per their commit messages; command: git push origin main (NO force, explicit remote + branch); post-push check: git ls-remote origin refs/heads/main must equal f61954816ee7462196a65cc1df6fddafd38f6d35; expected hash f619548.",
+      "SHARED CAP: 2/3 used on 2026-12-27 (the DAM session's 04fdc0e + 98a0d83); today 2026-12-28 is a fresh date - this transition used 0 implementation slices (verify/reconcile/lock/prepare only), so 0/3 today."
+    ],
+    "failures": [],
+    "git_checkpoint": "f61954816ee7462196a65cc1df6fddafd38f6d35",
+    "remaining_risks": [
+      "The publication is NOT executed - it awaits the owner's explicit one-word approval (the permanent backup policy: every publication requires explicit owner approval).",
+      "WORKTREE_OWNER.json is kept untracked as race evidence (superseded by the .lock); the master-observer prompt must watch the .lock file, not the JSON."
+    ],
+    "final_status": "VERIFIED"
+  }
+}
